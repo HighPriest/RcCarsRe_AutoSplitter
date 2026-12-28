@@ -4,7 +4,7 @@ A speedrun timer for [RcCarsRe](https://github.com/FrankHUN88453/RcCarsRe), the 
 It times a championship run from the moment a profile is created, or the career is reset, to winning the last event,
 War Path. It measures real time, and in-game time, which counts only the driving in completed races.
 
-**Status:** planned, nothing to install yet. See [TASKS.md](TASKS.md) for progress and
+**Status:** in development, nothing to install yet. See [TASKS.md](TASKS.md) for progress and
 [requirements.md](requirements.md) for the design.
 
 ## Parts
@@ -21,3 +21,7 @@ The two parts work independently. Use either one, or both.
 - For the script: LiveSplit
 
 The original `RCCARS.exe` is not supported.
+
+## Development
+
+Run `npm install` once, then `npm test`. It needs Node.js 22 or later and runs the mod's Lua code outside the game.

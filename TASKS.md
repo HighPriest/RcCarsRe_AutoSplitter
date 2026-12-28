@@ -3,7 +3,7 @@
 The specification for each task is in [requirements.md](requirements.md).
 
 - [x] Task 1: Probe mod: record what the game tells scripts during a championship
-- [ ] Task 2: Run tracking: start, split, finish and reset rules, real time and in-game time, with tests
+- [x] Task 2: Run tracking: start, split, finish and reset rules, real time and in-game time, with tests
 - [ ] Task 3: LiveSplit script that works without the mod: starts, splits and resets from the game's log
 - [ ] Task 4: In-game timer display and settings page, working without LiveSplit
 - [ ] Task 5: Full championship run, install guide and release package

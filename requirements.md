@@ -66,14 +66,14 @@ tools/                                   package script
 - Losing War Path neither splits nor finishes the run. It goes on until War Path is won.
 - Repeating any other event does not split again.
 - The order of events is free. Events unlock with progress, and routes differ.
-- Quick races and training never split or finish a run, but their driving counts as in-game time.
-- Ghost races, split screen and network races never affect a run or its in-game time.
+- Quick races, ghost races and training never split or finish a run, but their driving counts as in-game time.
+- Split screen and network races never affect a run or its in-game time.
 
 ### The two times
 
 | | Real time | In-game time |
 |---|---|---|
-| Counts | Everything from start to finish: menus, garage, loading, pauses, races that are quit | Driving, from GO until the player's car finishes, summed over all completed races of the run: championship in any place, quick races and training |
+| Counts | Everything from start to finish: menus, garage, loading, pauses, races that are quit | Driving, from GO until the player's car finishes, summed over all completed races of the run: championship in any place, quick races, ghost races and training |
 | Does not count | Nothing is left out | Races that are quit, menus, garage, loading, the 3-2-1 countdown, pauses, and the time after the player finishes |
 | Source in the mod | `os.clock`, and `os.time` across a game restart | The game's race clock (`rc.player(1).raceTime`) |
 | Source in LiveSplit | LiveSplit's own timer | The time in the log's "finished the race" line |
@@ -120,7 +120,8 @@ API 1.22:
 - `os.clock`, `os.time` and `os.date` are available. `io`, `require` and `debug` are not.
 - After 5 errors the game switches the mod's scripts off.
 - No function gives the profile's name, cash or points, or reports that a profile was created or reset.
-- `rc.race().mode` is 5 in the championship, 4 in training, 1 in a quick race and 0 in the menus.
+- `rc.race().mode` is 0 in the menus, 1 in a quick race, 2 in a ghost race, 4 in training, 5 in the championship and 9 in
+  split screen. The game adds modes 1, 2, 4 and 5 to its play time, but not 9. Network races were not checked.
 
 ### Game log
 
@@ -209,15 +210,14 @@ screen was checked: the log and the settings file behave the same there.
    `newplayer`, then `players`. The game log shows it.
 2. **Can scripts tell when "New Championship" takes effect?** No. Accepting and declining both look like `other`, then
    `championship`. The game log has only a `saved` line, but the profile file then shows cash 100 and score 0.
-3. **How does a championship race differ?** By `rc.race().mode`: 5 is championship, 4 is training, 1 is a quick race, 0 is
-   the menus.
+3. **How does a championship race differ?** By `rc.race().mode`, which is 5. The other values are under "Lua API".
 4. **What does `rc.race().track` return?** The level name with a capital letter, such as `Beach_1`. `trackIndex` is the
    event number from the table above and is the safer key.
 5. **Is `place` final when `finished` becomes true?** Yes. `onRaceEnd` also runs in that same frame.
 6. **Does the race clock stop during a pause?** Yes, in both kinds, to the exact value.
-7. **Which races does the game's play time include?** All completed ones: championship races in any place, quick races and
-   training. Quit races are left out. Fourth place and below pay nothing, not even a bonus. The reward is booked when the
-   player leaves the results page, not at the finish line.
+7. **Which races does the game's play time include?** All completed ones: championship races in any place, quick races,
+   ghost races and training. Quit races and split screen are left out. Fourth place and below pay nothing, not even a
+   bonus. The reward is booked when the player leaves the results page, not at the finish line.
 8. **Does `os.clock()` count through loading?** Yes, within 25 ms of the system clock over a whole session.
 9. **Does `rc.setSetting` work as a channel?** Yes. A write takes about 1 ms, up to 8 ms while the game starts, and another
    program sees it within about 10 ms. The value is plain text: `lastRecord=...` under `[Settings]`, sometimes with spaces
@@ -236,10 +236,11 @@ More findings:
 ## Task 2: Run tracking
 
 - Set up `package.json` with `npm test` (Node's test runner and `wasmoon`).
-- A pure Lua module that receives game events with a timestamp and holds the run: id, phase (`idle`, `running`,
-  `finished`), whether the player is driving, and the finished events in order, each with its real and in-game time.
+- A pure Lua module that receives game events with a timestamp and holds the run: phase (`idle`, `running`, `finished`),
+  the current race, and the finished events in order, each with its real and in-game time.
 - `main.lua` turns the game's callbacks into those events. `trackIndex` identifies the event of a championship race.
 - A run starts when `onProfile` reports a created profile or a new championship.
+- The run is kept in the setting `run`. `run_record.lua` describes the format.
 - An active run survives a mod reload and a game restart. Real time continues while the game is closed; after a restart
   it may be off by up to a second, because only `os.time` survives. A race cut off by closing the game counts as quit.
 
@@ -248,7 +249,7 @@ Done when tests cover:
 - start by a new profile and by "New Championship", also during an active run
 - events in any order, a repeated event, an event finished in a lower place
 - War Path lost, then won
-- in-game time across pauses, and for lost, unpaid and repeated races, quick races and training
+- in-game time across pauses, and for lost, unpaid and repeated races, quick races, ghost races and training
 - in-game time falling back after a race that is quit or cut off by closing the game
 - a cancelled profile and a declined "New Championship", with and without an active run
 - restoring a saved run
