@@ -1,0 +1,8 @@
+# Personal workflow state
+.claude/session.md
+
+# Test tooling
+node_modules/
+
+# Release packages
+dist/

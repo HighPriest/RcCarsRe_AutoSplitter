@@ -1,0 +1,367 @@
+# Requirements
+
+## Goal
+
+Time a championship run in RcCarsRe, from the moment a profile is created or the career is reset with "New
+Championship" to the moment the player wins the last event, War Path. Measure two times: real time, and in-game time,
+which counts only the driving in completed races. Show both in the game and in LiveSplit.
+
+## Design
+
+Two parts that do not need each other. Each one works alone, and both follow the timing rules below.
+
+```
+game -> Lua mod -> timer inside the game
+game -> game_dbg.log -> LiveSplit .asl script -> LiveSplit
+```
+
+- **The mod** uses only what the game's Lua API gives it. RcCarsRe publishes no source code, but it runs sandboxed Lua
+  mods that can follow races and menus, draw on the HUD and store their own settings.
+- **The LiveSplit script** uses only the log that the game writes without any mod. ASL scripts are C# and can read files, so
+  no bridge program is needed.
+- **They share no code or files.** The rules exist twice, in Lua and in C#. That is the price of independence, so keep the
+  rules few.
+
+### Detecting the start
+
+RcCarsRe 0.3.5 does not show both kinds of start: scripts cannot tell a confirmed screen from a cancelled one, and an
+accepted "New Championship" logs only a `saved` line, like many other saves. Two additions were requested from its author,
+and the design assumes that they arrive:
+
+| | New profile | "New Championship" accepted |
+|---|---|---|
+| Lua mod | `onProfile("created", name)` (requested) | `onProfile("newchampionship", name)` (requested) |
+| Game log | `players: new player <name> (<file>)` (exists) | `players: new championship <name> (<file>)` (requested) |
+
+The names and wording are our proposal and may come out differently, so each part keeps them in one place. Until a release
+has them, test with simulated events and log lines.
+
+Rejected alternatives:
+
+- Reading the game's memory: the addresses change with every RcCarsRe release.
+- Letting the parts exchange files, so that each fills the other's gaps: neither would work alone.
+- Guessing the start from menu changes, or from cash and score in the profile file: both guess wrong in some cases.
+
+### Layout
+
+```
+mod/rccars_speedrun/scripts/main.lua     connects the game's events to the modules
+mod/rccars_speedrun/scripts/lib/*.lua    modules, loaded with rc.include
+livesplit/RcCarsRe.asl
+tests/                                   Node test runner, Lua 5.4 through wasmoon
+tools/                                   package script
+```
+
+## Timing rules
+
+| Moment | Rule |
+|---|---|
+| Start | A new profile is created, or "New Championship" resets the career |
+| Split | An event is finished for the first time in the run, in any place |
+| Finish | The player's car crosses the finish line of War Path in first place |
+| Reset | A run starts while another one is active: the old one is dropped and the new one starts at once |
+
+- The start is the moment the profile exists or the reset takes effect, not the opening of the screen or of a
+  confirmation question.
+- Losing War Path neither splits nor finishes the run. It goes on until War Path is won.
+- Repeating any other event does not split again.
+- The order of events is free. Events unlock with progress, and routes differ.
+- Quick races and training never split or finish a run, but their driving counts as in-game time.
+- Ghost races, split screen and network races never affect a run or its in-game time.
+
+### The two times
+
+| | Real time | In-game time |
+|---|---|---|
+| Counts | Everything from start to finish: menus, garage, loading, pauses, races that are quit | Driving, from GO until the player's car finishes, summed over all completed races of the run: championship in any place, quick races and training |
+| Does not count | Nothing is left out | Races that are quit, menus, garage, loading, the 3-2-1 countdown, pauses, and the time after the player finishes |
+| Source in the mod | `os.clock`, and `os.time` across a game restart | The game's race clock (`rc.player(1).raceTime`) |
+| Source in LiveSplit | LiveSplit's own timer | The time in the log's "finished the race" line |
+
+- Lost, unpaid and repeated races count.
+- This is the rule of the game's own play time on the career screen, so the two always grow by the same amount.
+- The mod shows the current race's time live and takes it off again when the race is quit. The log has no running race
+  clock, so in LiveSplit in-game time stands still during a race and jumps at its finish line.
+
+### Leaderboard notes
+
+From the [speedrun.com board](https://www.speedrun.com/rc_cars):
+
+- The start and finish above match the Championship% rule. That rule also says "Win on every track", which the timer
+  does not enforce.
+- The New Game+ rules take "Race Time" from the game's own play time, which counts the same races as in-game time.
+- The New Game+ rules also warn that HUD modifications may get a run rejected, so the in-game timer is off by default.
+- Whether the board accepts runs on RcCarsRe at all is not known.
+
+## Reference facts
+
+### Championship events
+
+From the game's `Scripts\championship.ini`, in its order. The names are the ones the speedrun.com board uses.
+
+| No. | Level | Event | | No. | Level | Event |
+|---|---|---|---|---|---|---|
+| 1 | `beach_1` | Surf | | 6 | `beach_2` | Camping |
+| 2 | `country_3` | Fishers | | 7 | `urban_1` | AWACS |
+| 3 | `beach_3` | Fort | | 8 | `country_1` | Rancho |
+| 4 | `urban_2` | AAD Base | | 9 | `country_4` | Silo |
+| 5 | `country_2` | Mines | | 10 | `beach_4` | War Path |
+
+### Lua API
+
+From the [scripting reference](https://github.com/FrankHUN88453/RcCarsRe/blob/main/docs/modding/LUA_SCRIPTING.en.md),
+API 1.22:
+
+- `onMenu(name)` reports screens, including `newplayer`, `championship`, `champwin`, `race` and `results`.
+- `onRaceStart(info)` runs at GO. `onRaceEnd(results)` runs when the finish script starts, so it is not the finish
+  line. Use `rc.player(1).finished` or the last `onLap` for that.
+- `rc.setting` / `rc.setSetting` use `Saves\Mods\<mod>.ini`. Values hold at most 1000 bytes.
+- `rc.stats` is written only when a race ends or is left, on a mod reload and at exit: not suitable for a run in progress.
+- `os.clock`, `os.time` and `os.date` are available. `io`, `require` and `debug` are not.
+- After 5 errors the game switches the mod's scripts off.
+- No function gives the profile's name, cash or points, or reports that a profile was created or reset.
+- `rc.race().mode` is 5 in the championship, 4 in training, 1 in a quick race and 0 in the menus.
+
+### Game log
+
+`game_dbg.log`, next to the exe. Another program can read it while the game runs, and sees new lines within about 10 ms.
+Its wording is not a documented interface and may change with a game update. The game writes these lines without any mod;
+`Lua: onMenu(...)` lines appear only when a mod is loaded, so do not use them.
+
+| Line | Meaning |
+|---|---|
+| `players: new player <name> (<file>)` | A profile was created |
+| `players: new championship <name> (<file>)` | Requested, not in 0.3.5: "New Championship" was accepted |
+| `players: <file> saved` | See below |
+| `Championship: race on track 9 (Beach_4), fee 1000, entry ChampionshipEntry` | A championship race loads. Tracks count from 0 |
+| `RACE: 6 racer(s), mode 5, track 9, difficulty 0` | Any race loads. The modes are those of `rc.race().mode` |
+| `RACE: racer 0 (<name>) finished the race: order 1, time 7.75` | The player crossed the finish line. Order 1 is a win |
+| `RACE: pause: abort, the level is unloaded (nothing is saved)` | The race was quit |
+| `RACE: profile: track 0 race 7.80 s, place 0, prize 65, cash 165, score 65` | The results page was left. Place counts from 0 |
+
+A profile is saved when:
+
+- the main menu opens after a player is selected
+- a race is started from the pre-race screen, between `Championship: pre-race screen pushed` and `Championship: race on`
+- a race is quit, after the abort line
+- the results page is left, twice, after the `RACE: profile` line
+- "New Championship" is accepted. Declining it, or leaving the pre-race screen with Back, saves nothing
+
+### Profile file
+
+`Saves\Players\<file>.scp`. The timer does not need it, but it helps to check results. Never write to it. With `n` as the
+length of the player's name:
+
+| Offset | Type | Value | After "New Championship" |
+|---|---|---|---|
+| 131275 + n | float | Play time in seconds | Kept |
+| 131285 + n | int32 | Cash | 100 |
+| 131295 + n | int32 | Score | 0 |
+
+Checked with names of 1 and 5 characters. The offsets may differ for profiles with other settings.
+
+### LiveSplit
+
+- ASL scripts are compiled with Roslyn, with `System.IO` and `System.Text.Json` available. `update` runs about 60 times
+  a second.
+- `isLoading` returning `true` pauses LiveSplit's Game Time, and `gameTime` sets it to an exact value.
+- `reset` runs only while the timer is running or paused, not after the last split. `start` runs only when the timer has
+  been reset, and it runs in the same update as an automatic reset.
+- `state("...")` takes the process name. RcCarsRe may be installed as `RcCarsRe.exe` or renamed to `RcCars.exe` so that
+  Steam starts it. Support both.
+
+## Global guidelines
+
+- Rules and state live in plain Lua modules that do not call `rc`, so they can be tested outside the game.
+- Never write to player saves or game files. The mod is installed by copying one folder into `mods\`.
+- Do not commit game files. Facts such as event names and prices may be recorded as data.
+- Write scripts in UTF-8.
+
+## Verification & Definition of Done
+
+Before any task is marked complete:
+
+- From Task 2 on: `npm test` passes.
+- After a game session with the mod, `game_dbg.log` has no `Lua [rccars_speedrun]` error or warning lines.
+- The task's own "Done when" list is met. Steps that need someone to play the game are confirmed by that person, not
+  assumed.
+
+### Testing in the game without touching the real install
+
+Copy the exe, an `RcCarsRe.ini` and a `mods` folder into an empty folder and start it from there with
+`-dev -mute -novid -gamedir "<the game's folder>"`. Saves, settings and the log then stay in that folder. `-instance 2`
+allows a second copy at the same time. Set `Discord=0`, `NetUPnP=0` and `NetBind=loopback` in the ini.
+
+- The environment variable `RCCARSRE_DEVCMDS` runs console commands one after another, separated by `;`, about 64 at most.
+- Useful commands: `wait <s>`, `mclickat <x> <y>` (0 to 1), `screenshot`, `win`, `cash <n>`, `cp <n>` (move the car to a
+  checkpoint), `timescale <x>`, `pause`, `lua <code>`, `quit`.
+- `-dev` starts each time with a fresh copy of the profiles from `Saves\Players` in `Saves\Dev`. Mod settings stay in
+  `Saves\Mods`.
+- After `win`, the player's `place` is wrong for one frame. This does not happen on a normal finish.
+
+## Task 1: Probe mod
+
+A small throwaway mod in `probe/` that logs what scripts see, and a watcher that logs what other programs see. Answers
+come from RcCarsRe 0.3.5, tested in developer mode as described above. In normal mode only the start up to the player
+screen was checked: the log and the settings file behave the same there.
+
+1. **Can scripts tell when a profile is created?** No. Creating, cancelling and confirming an empty name all look like
+   `newplayer`, then `players`. The game log shows it.
+2. **Can scripts tell when "New Championship" takes effect?** No. Accepting and declining both look like `other`, then
+   `championship`. The game log has only a `saved` line, but the profile file then shows cash 100 and score 0.
+3. **How does a championship race differ?** By `rc.race().mode`: 5 is championship, 4 is training, 1 is a quick race, 0 is
+   the menus.
+4. **What does `rc.race().track` return?** The level name with a capital letter, such as `Beach_1`. `trackIndex` is the
+   event number from the table above and is the safer key.
+5. **Is `place` final when `finished` becomes true?** Yes. `onRaceEnd` also runs in that same frame.
+6. **Does the race clock stop during a pause?** Yes, in both kinds, to the exact value.
+7. **Which races does the game's play time include?** All completed ones: championship races in any place, quick races and
+   training. Quit races are left out. Fourth place and below pay nothing, not even a bonus. The reward is booked when the
+   player leaves the results page, not at the finish line.
+8. **Does `os.clock()` count through loading?** Yes, within 25 ms of the system clock over a whole session.
+9. **Does `rc.setSetting` work as a channel?** Yes. A write takes about 1 ms, up to 8 ms while the game starts, and another
+   program sees it within about 10 ms. The value is plain text: `lastRecord=...` under `[Settings]`, sometimes with spaces
+   added at the end.
+10. **Can another program follow `game_dbg.log` live?** Yes.
+11. **Where does HUD text show?** Everywhere except loading screens: menus, garage, races, pause and results. Scripts do not
+    run while a level loads.
+12. **Do the developer commands work?** Yes, see "Testing in the game".
+
+More findings:
+
+- Quitting a race calls `onResume` just before the race is left.
+- War Path won shows `champwin`. War Path lost returns to `championship`.
+- `rc.readUserFile` sees a file that another program writes while the game runs.
+
+## Task 2: Run tracking
+
+- Set up `package.json` with `npm test` (Node's test runner and `wasmoon`).
+- A pure Lua module that receives game events with a timestamp and holds the run: id, phase (`idle`, `running`,
+  `finished`), whether the player is driving, and the finished events in order, each with its real and in-game time.
+- `main.lua` turns the game's callbacks into those events. `trackIndex` identifies the event of a championship race.
+- A run starts when `onProfile` reports a created profile or a new championship.
+- An active run survives a mod reload and a game restart. Real time continues while the game is closed; after a restart
+  it may be off by up to a second, because only `os.time` survives. A race cut off by closing the game counts as quit.
+
+Done when tests cover:
+
+- start by a new profile and by "New Championship", also during an active run
+- events in any order, a repeated event, an event finished in a lower place
+- War Path lost, then won
+- in-game time across pauses, and for lost, unpaid and repeated races, quick races and training
+- in-game time falling back after a race that is quit or cut off by closing the game
+- a cancelled profile and a declined "New Championship", with and without an active run
+- restoring a saved run
+
+## Task 3: LiveSplit script
+
+- Find the log and the profiles from the game process's own path. Read only lines that arrive while LiveSplit is watching:
+  an old line must not start the timer, because its real time would be wrong.
+- **Start** on the two log lines under "Detecting the start". If a run is active, reset it and start again.
+- **Split** at the finish line, once per event, for the track of the last championship race that was loaded.
+- **Finish** with the last split when War Path ends with order 1.
+- **Real time** is LiveSplit's own timer.
+- **In-game time** is LiveSplit's Game Time: `isLoading` always returns true, and `gameTime` returns the new sum after each
+  completed race.
+- LiveSplit does not let a script reset a completed run, so the runner resets it before the next attempt. Say so in the
+  install guide.
+- One checkbox per event, because splits files differ: some routes have no segment for every track.
+- Closing the game during a run must not reset the timer. The game starts a new log each time.
+
+Done when, in a game release that has the new log line, with no mod installed: LiveSplit starts on both kinds of start
+and not when they are cancelled,
+splits correctly with the events in a different order than the table above and with one event switched off, and shows an
+in-game time equal to the growth of the career screen's play time, to 0.01 s per race.
+
+## Task 4: In-game timer display and settings page
+
+- Real time, in-game time, the current event, and the finished events with their split times, compared with the
+  personal best.
+- Store the personal best with `rc.stats`, separately for each of the two times.
+- Settings page: timer on or off (default off), which time the splits show, position, size.
+- Texts in English, Hungarian, Russian and Polish, the four languages the game's mods support.
+
+Done when, in a game release that has `onProfile`: the display is readable on every screen where the game draws it,
+stays clear of the game's own HUD, works
+without LiveSplit, and matches LiveSplit's real time within 0.1 s when both run.
+
+## Task 5: Full run and release
+
+- Play one full championship from a new profile to War Path with both parts running, and compare them with each other and
+  with a video or a manual timer. Compare in-game time with the race time on the game's career screen, and explain any
+  difference.
+- Install guide in `README.md` for both parts, each usable on its own, including how to add the script
+  in LiveSplit's layout editor.
+- A script that builds a zip with the mod folder and the `.asl` file.
+
+Done when: someone can install from the zip using only the README, and the full run splits without manual help.
+
+## Extension: strategy tracking
+
+Starts after Task 5. The runner plans a route: which events to do, with which expected result, and which cars to buy or
+sell and what to upgrade in between. The planner says whether points and money are enough for every step.
+
+### Existing planner
+
+`resources/RCCarsPlanner_f77ac16f.xlsx` is the runner's earlier planner, with two complete routes for the Overkill. Its
+rules are the starting point for Tasks 6 and 7:
+
+- **Points** ("score") only grow: win prize + hit bonus. An event unlocks when points reach its `AccessCash`.
+- **Money** changes by prize + hit bonus - entry fee, and falls with every purchase.
+- **Hit bonus:** 5 per hit, up to a limit for each event. That limit equals the third-place prize.
+- **Gap bonus:** not in the workbook. The results page adds 5 per second of lead over the next car, under the same limit.
+  Seen: a 5 second lead gave 25, limited to 15 on Surf. A big lead can therefore replace hits.
+- **Repeated events** pay money and points again. Seen: War Path won a second time gave 2025 points.
+- **Time estimate:** a base time per event, a gain per remaining race for each upgrade, and 0.25 s per hit.
+
+Compared with the game's `Scripts\championship.ini`:
+
+- Unlock limits, entry fees, win prizes, and the Overkill's booster and engine prices all match.
+- **The tire prices differ.** The workbook has 65 / 290 / 730, the same as its engine prices. The game file has
+  45 / 210 / 450.
+- Winning the nine other events gives 4500 points, and War Path needs 5000. At least 500 more must come from bonuses (at
+  most 1315 in those nine wins) or from repeated events.
+
+What the workbook does not cover: the gap bonus, buying and selling cars, the other two cars, places below first, repeated
+events, and a warning when money is short for an upgrade.
+
+`Scripts\championship.ini` also has the prices of all cars and their upgrades. In the Steam release it is inside
+`RCCars.pack`, which upstream's `tools/rccars_track_editor/gamefs.py` can read.
+
+### Task 6: Economy rules
+
+- Confirm the workbook's rules in the game: points per "Hit!" and per "Great hit!", how the gap bonus rounds, and the tire
+  prices.
+- Find out what the workbook leaves out: bonuses for second and third place, how cars are unlocked, what selling a car or
+  downgrading returns, and what happens when the player cannot pay an entry fee.
+- Record prices and rules in a data file, with the source of each.
+
+Done when: the rules reproduce the cash and points of at least one real career, race by race.
+
+### Task 7: Strategy calculator
+
+- A pure module: takes a list of steps (race an event with an expected place and number of hits, buy, sell, upgrade) and
+  returns money, points and estimated time after each one, and the first step that is not possible with the reason.
+- For each event, also give the hits needed to afford the next steps.
+
+Done when: tests cover both routes of the workbook with the same results where the workbook's prices are right, too little
+money for an event and for an upgrade, too few points, a car change, and a race that is not won.
+
+### Task 8: Strategy interface
+
+- Edit a route, save it, and see at once which step fails.
+- During a run, show the next step, the hits still needed in the current race, and actual money and points against the
+  plan.
+- Decide first where it lives:
+  - Inside the game: scripts can count hits live (`onHit`) and know the place, so they can work out what a race pays.
+    They cannot see purchases or the real balance, and have only simple drawing and key input.
+  - A separate window or web page: easier to edit a route in, and can read the real cash and points from the game log
+    after each race, but cannot count hits live by itself.
+
+Done when: a planned route can be followed through a real run, and a worse result than planned is shown before the
+runner spends money on it.
+
+## Out of scope for now
+
+- Listing the script in LiveSplit's built-in auto splitter list.
+- The original `RCCARS.exe`.
