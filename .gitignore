@@ -6,3 +6,6 @@ node_modules/
 
 # Release packages
 dist/
+
+# Local settings, such as LIVESPLIT_PATH
+.env

@@ -20,8 +20,14 @@ The two parts work independently. Use either one, or both.
 - For the mod: `Mods=1` and `LuaScripts=1` in `RcCarsRe.ini`, which are the defaults
 - For the script: LiveSplit
 
+With RcCarsRe 0.3.5 the script starts by itself only when a profile is created. After "New Championship", start LiveSplit
+by hand when you accept the question. The script does the rest.
+
 The original `RCCARS.exe` is not supported.
 
 ## Development
 
-Run `npm install` once, then `npm test`. It needs Node.js 22 or later and runs the mod's Lua code outside the game.
+Run `npm install` once, then `npm test`. It needs Node.js 22 or later and no game.
+
+The LiveSplit script is tested with LiveSplit's own script engine. To include it, create a file named `.env` with the path
+to your LiveSplit folder, such as `LIVESPLIT_PATH=C:/LiveSplit`. This works only on Windows.

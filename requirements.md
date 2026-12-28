@@ -49,6 +49,7 @@ mod/rccars_speedrun/scripts/main.lua     connects the game's events to the modul
 mod/rccars_speedrun/scripts/lib/*.lua    modules, loaded with rc.include
 livesplit/RcCarsRe.asl
 tests/                                   Node test runner, Lua 5.4 through wasmoon
+tests/livesplit/                         runs the script in LiveSplit's own script engine
 tools/                                   package script
 ```
 
@@ -165,8 +166,11 @@ Checked with names of 1 and 5 characters. The offsets may differ for profiles wi
 
 From LiveSplit's source and the [auto splitter reference](https://github.com/LiveSplit/LiveSplit.AutoSplitters):
 
-- ASL scripts are compiled with Roslyn, with `System.IO` and `System.Text.Json` available. `update` runs about 60 times
-  a second.
+- The released LiveSplit compiles ASL scripts with the C# 5 compiler, so newer syntax such as `$"..."` and `?.` fails. Its
+  newest source uses Roslyn. `System.IO`, `System.Linq` and `System.Text` are imported; write out other namespaces.
+- `update` runs about 60 times a second.
+- Before each action LiveSplit lists the game's modules. While the game is loading a DLL this can fail with "The handle is
+  invalid", and LiveSplit skips the rest of that update. The next one works again.
 - `isLoading` returning `true` pauses LiveSplit's Game Time, and `gameTime` sets it to an exact value.
 - `reset` runs only while the timer is running or paused, not after the last split. `start` runs only when the timer has
   been reset, and it runs in the same update as an automatic reset.
@@ -190,7 +194,7 @@ From LiveSplit's source and the [auto splitter reference](https://github.com/Liv
 
 Before any task is marked complete:
 
-- From Task 2 on: `npm test` passes.
+- From Task 2 on: `npm test` passes. Set `LIVESPLIT_PATH` in `.env`, or the tests of the LiveSplit script are skipped.
 - After a game session with the mod, `game_dbg.log` has no `Lua [rccars_speedrun]` error or warning lines.
 - The task's own "Done when" list is met. Steps that need someone to play the game are confirmed by that person, not
   assumed.
@@ -269,6 +273,8 @@ Done when tests cover:
 - **Start** on the two log lines under "Detecting the start". If a run is active, reset it and start again.
 - **Split** at the finish line, once per event, for the track of the last championship race that was loaded.
 - **Finish** with the last split when War Path ends with order 1.
+- A run that the runner starts by hand is followed in the same way. This is how "New Championship" runs work until the
+  requested log line exists.
 - **Real time** is LiveSplit's own timer.
 - **In-game time** is LiveSplit's Game Time: `isLoading` always returns true, and `gameTime` returns the new sum after each
   completed race.
@@ -297,6 +303,8 @@ stays clear of the game's own HUD, works without LiveSplit, and matches LiveSpli
 - Play one full championship from a new profile to War Path with both parts running, and compare them with each other and
   with a video or a manual timer. Compare in-game time with the race time on the game's career screen, and explain any
   difference.
+- Check both parts in a release with the requested additions: accept and decline "New Championship", and create and cancel
+  a profile.
 - Install guide in `README.md` for both parts, each usable on its own, including how to add the script
   in LiveSplit's layout editor.
 - A script that builds a zip with the mod folder and the `.asl` file.
