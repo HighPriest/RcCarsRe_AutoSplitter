@@ -163,6 +163,8 @@ Checked with names of 1 and 5 characters. The offsets may differ for profiles wi
 
 ### LiveSplit
 
+From LiveSplit's source and the [auto splitter reference](https://github.com/LiveSplit/LiveSplit.AutoSplitters):
+
 - ASL scripts are compiled with Roslyn, with `System.IO` and `System.Text.Json` available. `update` runs about 60 times
   a second.
 - `isLoading` returning `true` pauses LiveSplit's Game Time, and `gameTime` sets it to an exact value.
@@ -170,6 +172,12 @@ Checked with names of 1 and 5 characters. The offsets may differ for profiles wi
   been reset, and it runs in the same update as an automatic reset.
 - `state("...")` takes the process name. RcCarsRe may be installed as `RcCarsRe.exe` or renamed to `RcCars.exe` so that
   Steam starts it. Support both.
+- `startup` runs once and is the only place to add settings. `init` runs each time a game process is found, `exit` when it
+  ends. `update` runs before all timer actions, and returning `false` from it skips them.
+- While the timer runs, the order is `isLoading`, `gameTime`, `reset`, then `split` unless `reset` returned `true`.
+- To test a script, add "Scriptable Auto Splitter" to the layout. `print()` output is visible in DebugView, and script
+  errors are in the Windows Application event log.
+- The reference warns that reading log files is usually delayed. For this game the delay was about 10 ms.
 
 ## Global guidelines
 
@@ -256,7 +264,7 @@ Done when tests cover:
 
 ## Task 3: LiveSplit script
 
-- Find the log and the profiles from the game process's own path. Read only lines that arrive while LiveSplit is watching:
+- Find the log from the game process's own path. Read only lines that arrive while LiveSplit is watching:
   an old line must not start the timer, because its real time would be wrong.
 - **Start** on the two log lines under "Detecting the start". If a run is active, reset it and start again.
 - **Split** at the finish line, once per event, for the track of the last championship race that was loaded.
@@ -270,9 +278,8 @@ Done when tests cover:
 - Closing the game during a run must not reset the timer. The game starts a new log each time.
 
 Done when, in a game release that has the new log line, with no mod installed: LiveSplit starts on both kinds of start
-and not when they are cancelled,
-splits correctly with the events in a different order than the table above and with one event switched off, and shows an
-in-game time equal to the growth of the career screen's play time, to 0.01 s per race.
+and not when they are cancelled, splits correctly with the events in a different order than the table above and with one
+event switched off, and shows an in-game time equal to the growth of the career screen's play time, to 0.01 s per race.
 
 ## Task 4: In-game timer display and settings page
 
@@ -283,8 +290,7 @@ in-game time equal to the growth of the career screen's play time, to 0.01 s per
 - Texts in English, Hungarian, Russian and Polish, the four languages the game's mods support.
 
 Done when, in a game release that has `onProfile`: the display is readable on every screen where the game draws it,
-stays clear of the game's own HUD, works
-without LiveSplit, and matches LiveSplit's real time within 0.1 s when both run.
+stays clear of the game's own HUD, works without LiveSplit, and matches LiveSplit's real time within 0.1 s when both run.
 
 ## Task 5: Full run and release
 
@@ -362,7 +368,61 @@ money for an event and for an upgrade, too few points, a car change, and a race 
 Done when: a planned route can be followed through a real run, and a worse result than planned is shown before the
 runner spends money on it.
 
+## Extension: results history and delta timer
+
+Starts after Task 5 and does not need the strategy extension. The mod remembers every result and shows during a race, at
+each checkpoint, how much time the player has gained or lost against the best result.
+
+### What to take from LiveSplit
+
+[LiveSplit](https://github.com/LiveSplit/LiveSplit) solves the same problem for whole runs. Its model is in
+`src/LiveSplit.Core/Model`:
+
+- **Attempts and best times are separate** (`Attempt.cs`, `SegmentHistory.cs`). Every attempt is stored with its date and
+  its times, also when it was not a record.
+- **The comparison changes only after a better final time** (`UpdatePBSplits` in `TimerModel.cs`), never in the middle of
+  an attempt.
+- **Delta** = current time - time of the comparison at the same point. The last delta stays visible until the next one.
+- **A live delta appears only once the player is behind** (`CheckLiveDelta` in `LiveSplitStateHelper.cs`): when the clock
+  passes the comparison's time for the next point, the loss counts up without waiting for that point.
+- **Four colours** (`GetSplitColor`): ahead or behind, each either gaining or losing since the previous point.
+
+### Task 9: Results history
+
+- **Completed race:** date, track, number of laps, mode, place, race time, and the race clock each time the player passes a
+  checkpoint. Races that are quit are not stored.
+- **Run:** date, both times and the splits. Store it when it is finished, and also when a new run replaces it.
+- **Best result** of a race = the lowest race time with the same track and number of laps, in any mode and place. Lap
+  counts differ: the championship has 5 laps, a quick race may have 3.
+- Find out whether scripts can read the player's car and its upgrades. If they can, store them with the result.
+- Store everything with `rc.stats`. It is written when a race ends or is left, which suits results. It holds 1000 keys of
+  1000 bytes. The longest race seen so far has 5 laps with 5 checkpoints, about 210 bytes.
+- Keep the newest 500 races and 100 runs, and never remove a best result.
+- Take over the personal best that Task 4 stored.
+- Show the best and the latest results of each event outside races. Decide first where: on a page of its
+  own, opened from the main menu with `rc.registerMenu`, or as a part of the timer display.
+
+Done when: tests cover a first result, a better and a worse one, a quit race, different lap counts, and the limits; and
+the history is still there after a game restart.
+
+### Task 10: Delta timer
+
+- `onCheckpoint(car, index)` reports the checkpoints. Compare by the count of passed checkpoints, because each lap passes
+  the same ones again. Check whether the race clock is exact at that moment or one frame late.
+- Show the delta on the in-game timer, for example `-0.42` for a gain and `+1.08` for a loss, following the rules above
+  for the comparison, the live delta and the colours.
+- At the finish line, show the difference to the best result and whether it is a new best.
+- Without a best result for this track and number of laps, show the checkpoint times only.
+- Settings page: delta on or off.
+
+Not included: LiveSplit's "best segments", a comparison made of the best time for each part. The stored checkpoint times
+allow adding it later.
+
+Done when: tests cover gaining, losing, falling behind between two checkpoints, a new best, and a race without a best
+result; and in the real game the delta at the finish line equals the difference between the two race times.
+
 ## Out of scope for now
 
-- Listing the script in LiveSplit's built-in auto splitter list.
+- Listing the script in LiveSplit's built-in auto splitter list. That takes a pull request to its
+  [reference repository](https://github.com/LiveSplit/LiveSplit.AutoSplitters).
 - The original `RCCARS.exe`.

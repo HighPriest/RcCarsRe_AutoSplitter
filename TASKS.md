@@ -15,3 +15,10 @@ Starts when the tasks above are done.
 - [ ] Task 6: Economy rules: how points and money are earned, spent and required
 - [ ] Task 7: Strategy calculator: check whether a route's points and money are enough at every step
 - [ ] Task 8: Strategy interface: plan events, cars and upgrades, and follow the plan during a run
+
+## Extension: results history and delta timer
+
+Starts when Tasks 1 to 5 are done. It does not need the strategy extension.
+
+- [ ] Task 9: Results history: store every completed race with its checkpoint times, and every run
+- [ ] Task 10: Delta timer: show the gain or loss to the best result at each checkpoint, on the in-game timer
