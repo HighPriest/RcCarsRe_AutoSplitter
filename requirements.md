@@ -68,6 +68,8 @@ game-patch/                              the additions that RcCarsRe needs, agai
 - The start is the moment the profile exists or the reset takes effect, not the opening of the screen or of a
   confirmation question.
 - Losing War Path neither splits nor finishes the run. It goes on until War Path is won.
+- The timer asks for no other win, but the game does: it opens War Path only when all nine other events have been won. Wins
+  from before "New Championship" count, so this matters mostly for new profiles.
 - Repeating any other event does not split again.
 - The order of events is free. Events unlock with progress, and routes differ.
 - Quick races, ghost races and training never split or finish a run, but their driving counts as in-game time.
@@ -111,6 +113,42 @@ From the game's `Scripts\championship.ini`, in its order. The names are the ones
 | 4 | `urban_2` | AAD Base | | 9 | `country_4` | Silo |
 | 5 | `country_2` | Mines | | 10 | `beach_4` | War Path |
 
+### Money and points
+
+The numbers are in `lib/championship.lua`, from the game's `Scripts\championship.ini`, and the rules in `lib/career.lua`.
+Where each rule comes from:
+
+- **Source:** RcCarsRe 0.4.0: `champmath.c`, `garageprice.c`, `menugarage.c`, `menuchrace.c`, `race.c` and `players.c` in
+  `src/game`. They follow the original program.
+- **Played:** the saves in the runner's game folder, one after each stage of a career played in the original game in 2024.
+  All ten events and eight upgrades match in cash and points.
+- **Tested:** scripted sessions in RcCarsRe 0.4.0.
+
+| Rule | Source | Played | Tested |
+|---|---|---|---|
+| A career starts with 100 cash, 0 points and the Overkill | yes | yes | yes |
+| An event opens at its points. The fee is paid when the race loads and is lost when the race is quit | yes | | yes |
+| War Path also needs a **win in all nine other events** | yes | | yes |
+| "New Championship" resets cash, points and cars, but keeps the best place of every event | yes | | yes |
+| Places 1 to 3 pay their prize and a bonus, in cash and in points. Lower places pay nothing | yes | first place | yes |
+| Bonus: 5 per hit and 5 per second ahead of the next car, together at most the third prize, also for places 2 and 3 | yes | total only | yes |
+| "Hit!" and "Great hit!" pay the same | yes | | yes |
+| Tires cost as much as the engine. The tire prices in the file (45 / 210 / 450) are never used | yes | yes | yes |
+| Parts are bought and sold one level at a time | yes | | yes |
+| Cars and parts sell for 90 %, rounded down. 0.9 is slightly too small in the game, so 50 gives 44 and not 45 | yes | | yes |
+| The only car can be sold only if the money is then enough for another one | yes | | yes |
+| Every car can be bought from the start | yes | | yes |
+
+More about the bonus:
+
+- The seconds ahead are rounded to the nearest second, when the results page is left. The clock of a car that is still
+  driving goes on, so the bonus grows while the player waits there. The page opens 3 seconds after the finish line, so
+  leaving it at once still pays about 15 to 20, unless the next car finishes sooner.
+- Hits count until the results page is left, also after the finish line.
+
+What counts as a hit, from the source: making another car spin or roll by ramming it, a stone or similar object above 7 km/h,
+a guard above 10 km/h, and a person or a dog above 15 km/h. Objects count at most every 0.3 seconds, the others every 2.
+
 ### Lua API
 
 From the [scripting reference](https://github.com/FrankHUN88453/RcCarsRe/blob/main/docs/modding/LUA_SCRIPTING.en.md),
@@ -145,6 +183,9 @@ these lines without any mod; `Lua: onMenu(...)` lines appear only when a mod is 
 | `Championship: race on track 9 (Beach_4), fee 1000, entry ChampionshipEntry` | A championship race loads. Tracks count from 0 |
 | `RACE: 6 racer(s), mode 5, track 9, difficulty 0` | Any race loads. The modes are those of `rc.race().mode` |
 | `RACE: racer 0 (<name>) finished the race: order 1, time 7.75` | The player crossed the finish line. Order 1 is a win |
+| `CAR: racer 0: Great hit! (hit 1, booster 53.0)` | The player scored a hit, "Hit!" or "Great hit!", with the count in this race |
+| `Garage: upgrade page 1 answer 0x9c4` | A part was bought (`0x9c4`) or sold (`0x9c5`). Page 1 is the booster, 2 the engine, 3 the tires |
+| `Garage: select car answer 0x89f` | A car was bought (`0x89f`) or sold (`0x8a0`). The line does not say which one |
 | `RACE: pause: abort, the level is unloaded (nothing is saved)` | The race was quit |
 | `RACE: profile: track 0 race 7.80 s, place 0, prize 65, cash 165, score 65` | The results page was left. Place counts from 0 |
 
@@ -167,7 +208,9 @@ length of the player's name:
 | 131285 + n | int32 | Cash | 100 |
 | 131295 + n | int32 | Score | 0 |
 
-Checked with names of 1 and 5 characters. The offsets may differ for profiles with other settings.
+Checked with names of 1 and 5 characters. The offsets may differ for profiles with other settings. The file is a tree of
+chunks: a 16-bit tag, the 32-bit position of the chunk's end, then its content. Cash has the tag `0x3025`, score `0x3026`.
+`plrfile.c` in the RcCarsRe source lists the others.
 
 ### LiveSplit
 
@@ -224,7 +267,11 @@ allows a second copy at the same time. Set `Discord=0`, `NetUPnP=0` and `NetBind
 - With `Display=window` the picture is always 640 x 480. For another size, set `Display=borderless`, `Width` and `Height`,
   also in the `RcCarsRe.inst<n>.ini` that `-instance <n>` creates.
 - `-dev` starts each time with a fresh copy of the profiles from `Saves\Players` in `Saves\Dev`. Mod settings stay in
-  `Saves\Mods`.
+  `Saves\Mods`. Profiles created in earlier sessions stay too, and the game refuses a name that exists.
+- `garage` writes cash, points and the cars to the log while the garage is open. `pick <hex id> <value>` chooses a car
+  (`898`) or a part's level (`9c7`). `push <km/h>` drives the car into whatever is in front of it.
+- The environment variable `RCCARSRE_PARKTEST="<s> <s> <km/h>"` lets the opponents finish the first race of the session that
+  many seconds after GO, and from the second time on drives the player's car into them every 6 seconds.
 - To build the patched game, apply the patch to the RcCarsRe source and run its `build_game.bat`. It needs Visual Studio 2026
   or its Build Tools, whose path is written in that file.
 - After `win`, the player's `place` is wrong for one frame. This does not happen on a normal finish.
@@ -355,24 +402,19 @@ repository; the runner keeps it in `.claude/`. Its rules are the starting point 
 - **Points** ("score") only grow: win prize + hit bonus. An event unlocks when points reach its `AccessCash`.
 - **Money** changes by prize + hit bonus - entry fee, and falls with every purchase.
 - **Hit bonus:** 5 per hit, up to a limit for each event. That limit equals the third-place prize.
-- **Gap bonus:** not in the workbook. The results page adds 5 per second of lead over the next car, under the same limit.
-  Seen: a 5 second lead gave 25, limited to 15 on Surf. A big lead can therefore replace hits.
-- **Repeated events** pay money and points again. Seen: War Path won a second time gave 2025 points.
 - **Time estimate:** a base time per event, a gain per remaining race for each upgrade, and 0.25 s per hit.
 
-Compared with the game's `Scripts\championship.ini`:
+Compared with the game (see "Money and points"):
 
-- Unlock limits, entry fees, win prizes, and the Overkill's booster and engine prices all match.
-- **The tire prices differ.** The workbook has 65 / 290 / 730, the same as its engine prices. The game file has
-  45 / 210 / 450.
+- Every number in the workbook is right, including its tire prices of 65 / 290 / 730.
 - Winning the nine other events gives 4500 points, and War Path needs 5000. At least 500 more must come from bonuses (at
   most 1315 in those nine wins) or from repeated events.
 
-What the workbook does not cover: the gap bonus, buying and selling cars, the other two cars, places below first, repeated
-events, and a warning when money is short for an upgrade.
+What the workbook does not cover: the bonus for the lead, the wins that War Path needs, buying and selling cars, the other
+two cars, places below first, repeated events, and a warning when money is short for an upgrade.
 
-`Scripts\championship.ini` also has the prices of all cars and their upgrades. In the Steam release it is inside
-`RCCars.pack`, which upstream's `tools/rccars_track_editor/gamefs.py` can read.
+`Scripts\championship.ini` is inside `RCCars.pack` in the Steam release. Upstream's `tools/rccars_track_editor/gamefs.py` can
+read it.
 
 ### Task 6: Economy rules
 
@@ -382,16 +424,20 @@ events, and a warning when money is short for an upgrade.
   downgrading returns, and what happens when the player cannot pay an entry fee.
 - Record prices and rules in a data file, with the source of each.
 
+The answers are under "Money and points".
+
 Done when: the rules reproduce the cash and points of at least one real career, race by race.
 
 ### Task 7: Strategy calculator
 
-- A pure module: takes a list of steps (race an event with an expected place and number of hits, buy, sell, upgrade) and
-  returns money, points and estimated time after each one, and the first step that is not possible with the reason.
+- A pure module on top of `lib/career.lua`: takes a list of steps (race an event with an expected place and number of hits,
+  buy, sell, upgrade) and returns money, points and estimated time after each one, and the first step that is not possible
+  with the reason.
 - For each event, also give the hits needed to afford the next steps.
+- Ask whether the profile has earlier wins, because they decide whether War Path needs all nine events in this route.
 
-Done when: tests cover both routes of the workbook with the same results where the workbook's prices are right, too little
-money for an event and for an upgrade, too few points, a car change, and a race that is not won.
+Done when: tests cover both routes of the workbook with the same results, too little money for an event and for an
+upgrade, too few points, a missing win for War Path, a car change, and a race that is not won.
 
 ### Task 8: Strategy interface
 
@@ -400,9 +446,10 @@ money for an event and for an upgrade, too few points, a car change, and a race 
   plan.
 - Decide first where it lives:
   - Inside the game: scripts can count hits live (`onHit`) and know the place, so they can work out what a race pays.
-    They cannot see purchases or the real balance, and have only simple drawing and key input.
+    They cannot see purchases or the real balance, and have only simple drawing and key input. The balance can be
+    worked out with `lib/career.lua` as long as the purchases follow the plan.
   - A separate window or web page: easier to edit a route in, and can read the real cash and points from the game log
-    after each race, but cannot count hits live by itself.
+    after each race. The log also has every hit and every purchase, so it can count hits live.
 
 Done when: a planned route can be followed through a real run, and a worse result than planned is shown before the
 runner spends money on it.

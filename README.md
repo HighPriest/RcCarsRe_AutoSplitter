@@ -55,7 +55,8 @@ To see the in-game time, right-click LiveSplit and choose **Compare Against**, t
 - **Real time** counts everything from the start to the finish: menus, garage, loading and races that you quit.
 - **In-game time** counts only driving, in every race that you finish, in any place. Races that you quit do not count.
   In LiveSplit it stands still during a race and jumps at the finish line.
-- An event splits the first time you finish it, in any place and any order. Only War Path has to be won.
+- An event splits the first time you finish it, in any place and any order. For the timer, only War Path has to be won. The
+  game itself opens War Path only when the profile has a win in every other event.
 - Creating a profile or confirming "New championship" during a run drops that run and starts a new one.
 - LiveSplit does not let a script reset a completed run. After winning War Path, reset LiveSplit yourself before the next
   attempt, or it will not start.
