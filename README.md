@@ -8,7 +8,8 @@ There are two parts. Each one works without the other, so install either one or 
 - **Timer in the game** (the folder `rccars_speedrun`): a mod that shows the times on the screen while you play.
 - **LiveSplit script** (the file `RcCarsRe.asl`): starts, splits and resets [LiveSplit](https://livesplit.org) for you.
 
-Both are in the zip on the [Releases page](https://github.com/HighPriest/RcCarsRe_AutoSplitter/releases).
+The [Releases page](https://github.com/HighPriest/RcCarsRe_AutoSplitter/releases) has a separate download for each one:
+`rccars-speedrun-mod-<version>.zip` is the timer in the game, and `RcCarsRe.asl` is the LiveSplit script.
 
 ## Which version of the game you need
 
@@ -27,7 +28,7 @@ The original `RCCARS.exe` is not supported.
 ## Install the timer in the game
 
 1. Find your game folder, the one with `RcCars.exe` or `RcCarsRe.exe`. Create a folder named `mods` in it, if there is none.
-2. Copy the folder `rccars_speedrun` into `mods`.
+2. Open `rccars-speedrun-mod-<version>.zip` and copy the folder `rccars_speedrun` from it into `mods`.
 3. Start the game and open **Mods** in the main menu. `rccars_speedrun` has to be **On**. If you had to change it, press
    **Apply** and open **Mods** again.
 4. Select `rccars_speedrun`, press **Settings** and set **Show timer** to **Yes**.
@@ -39,7 +40,7 @@ To uninstall the timer, delete the folder.
 
 ## Install the LiveSplit script
 
-1. Put `RcCarsRe.asl` in a folder where it can stay.
+1. Download `RcCarsRe.asl` and put it in a folder where it can stay.
 2. Right-click LiveSplit and choose **Edit Layout...**. Press **+** and choose **Control**, then **Scriptable Auto
    Splitter**.
 3. Double-click the new **Scriptable Auto Splitter** line, press **Browse...** and select `RcCarsRe.asl`. A list of events
@@ -62,14 +63,14 @@ To see the in-game time, right-click LiveSplit and choose **Compare Against**, t
 
 ## Development
 
-The files for this are in the repository, not in the release zip. [TASKS.md](TASKS.md) has the progress and
+The files for this are in the repository, not in the downloads. [TASKS.md](TASKS.md) has the progress and
 [requirements.md](requirements.md) the design.
 
 - Run `npm install` once, then `npm test`. It needs Node.js 22 or later and no game.
 - The LiveSplit script is tested with LiveSplit's own script engine. To include it, create a file named `.env` with the path
   to your LiveSplit folder, such as `LIVESPLIT_PATH=C:/LiveSplit`. This works only on Windows, and the game must be closed.
-- `npm run package` builds the release zip in `dist`. It needs Windows 10 or later.
+- `npm run package` builds both downloads in `dist`. It needs Windows 10 or later.
 - To publish a release, commit your changes, run `npm version 0.2.0` with the new version number, then
-  `git push --follow-tags`. GitHub runs the tests, builds the zip and publishes it.
+  `git push --follow-tags`. GitHub runs the tests, builds the downloads and publishes them.
 - To build a game with the profile event, get the RcCarsRe 0.4.0 source, run
   `git apply --ignore-whitespace profile-event.patch` in it, and then its `build_game.bat`.

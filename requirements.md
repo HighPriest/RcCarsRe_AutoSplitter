@@ -333,13 +333,14 @@ stays clear of the game's own HUD, works without LiveSplit, and matches LiveSpli
 - Check both parts in a game with the two additions: accept and decline "New Championship", and create and cancel a profile.
 - Install guide in `README.md` for both parts, each usable on its own, including how to add the script
   in LiveSplit's layout editor.
-- A script that builds a zip with the mod folder, the `.asl` file and the README: `npm run package`.
+- A script that builds the downloads: `npm run package`. The mod and the LiveSplit script are separate, because each one is
+  used without the other: a zip with the mod folder and the README, and the plain `.asl` file.
 - Do not give the mod a version in a `mod.ini`. In network races the game refuses players whose mod versions differ.
-- A GitHub action that tests the project, builds the zip and publishes it as a release when a tag starting with `v` is
-  pushed. It fails when the tag differs from the version in `package.json`. It downloads a fixed LiveSplit release, so that
-  the script's tests are not skipped.
+- A GitHub action that tests the project, builds the downloads and publishes them as a release when a tag starting with
+  `v` is pushed. It fails when the tag differs from the version in `package.json`. It downloads a fixed LiveSplit
+  release, so that the script's tests are not skipped.
 
-Done when: someone can install from the zip using only the README, and the full run splits without manual help.
+Done when: someone can install from the downloads using only the README, and the full run splits without manual help.
 
 ## Extension: strategy tracking
 

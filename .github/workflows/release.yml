@@ -1,4 +1,4 @@
-# Tests the project and publishes the release zip when a version tag, such as v0.1.0, is pushed.
+# Tests the project and publishes its downloads when a version tag, such as v0.1.0, is pushed.
 
 name: Release
 
@@ -56,5 +56,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.asl \
             --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

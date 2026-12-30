@@ -1,4 +1,4 @@
-// Builds the release zip and compares its content with the repository.
+// Builds the downloads of a release and compares their content with the repository.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -11,18 +11,26 @@ const projectRoot = join(import.meta.dirname, '..');
 const WINDOWS_TAR = join(process.env.SystemRoot ?? '', 'System32/tar.exe');
 const isWindows = process.platform === 'win32';
 
-test('packs the mod, the LiveSplit script and the README', { skip: !isWindows }, () => {
+test('builds the mod and the LiveSplit script as separate downloads', { skip: !isWindows }, () => {
   const folder = mkdtempSync(join(tmpdir(), 'rccars-package-test-'));
   try {
     const script = join(projectRoot, 'tools/build-package.mjs');
-    const zip = execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }).trim();
+    const downloads = join(folder, 'downloads');
+    execFileSync(process.execPath, [script, downloads]);
+
+    const { version } = JSON.parse(readText('package.json'));
+    const modZip = `rccars-speedrun-mod-${version}.zip`;
+    assert.deepEqual(readdirSync(downloads).sort(), ['RcCarsRe.asl', modZip]);
+    assert.equal(
+      readFileSync(join(downloads, 'RcCarsRe.asl'), 'utf8'), readText('livesplit/RcCarsRe.asl'),
+    );
+
     const unpacked = join(folder, 'unpacked');
     mkdirSync(unpacked);
-    execFileSync(WINDOWS_TAR, ['-x', '-f', zip, '-C', unpacked]);
+    execFileSync(WINDOWS_TAR, ['-x', '-f', join(downloads, modZip), '-C', unpacked]);
 
     assert.deepEqual(readFiles(unpacked), {
       'README.md': readText('README.md'),
-      'RcCarsRe.asl': readText('livesplit/RcCarsRe.asl'),
       ...readFiles(join(projectRoot, 'mod')),
     });
   } finally {
