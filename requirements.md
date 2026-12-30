@@ -37,6 +37,10 @@ in [pull request 6](https://github.com/FrankHUN88453/RcCarsRe/pull/6):
 The names and wording are our proposal and may come out differently, so each part keeps them in one place. Until an official
 release has them, test with a game built from the patched source.
 
+The strategy planner needs more: menu pages and the profile's money, points and cars. They are Lua API 1.30, proposed in
+[pull request 8](https://github.com/FrankHUN88453/RcCarsRe/pull/8), which builds on pull request 6. Without them the mod
+leaves the planner out and the timer works as before.
+
 Rejected alternatives:
 
 - Reading the game's memory: the addresses change with every RcCarsRe release.
@@ -165,9 +169,21 @@ API 1.28 (RcCarsRe 0.4.0). The parts that the mod uses are the same as in API 1.
 - `rc.stats` is written only when a race ends or is left, on a mod reload and at exit: not suitable for a run in progress.
 - `os.clock`, `os.time` and `os.date` are available. `io`, `require` and `debug` are not.
 - After 5 errors the game switches the mod's scripts off.
-- No function gives the profile's name, cash or points, or reports that a profile was created or reset.
+- One call from the game may take 1,000,000 Lua instructions (`LuaBudget`).
+- API 1.28 has no function that gives the profile's name, cash or points, or reports that a profile was created or reset.
 - `rc.race().mode` is 0 in the menus, 1 in a quick race, 2 in a ghost race, 4 in training, 5 in the championship and 9 in
   split screen. The game adds modes 1, 2, 4 and 5 to its play time, but not 9. Network races were not checked.
+
+API 1.30 (pull request 8) adds what the planner uses:
+
+- `rc.registerPage`, `rc.updatePage`, `rc.openPage` and `rc.messageBox` make pages from the game's own widgets. A page has
+  at most 8 items and 8 buttons, one of the items a list with at most 100 rows and 6 columns. Texts have limits too: 63
+  characters for a label or a cell, 127 for a button, 255 for a text. Exceeding a limit is a Lua error.
+- `rc.registerMenu` with `screen = "championship"` puts a button on the championship screen. All mods share this one place.
+- `rc.career()` gives the profile's name, cash, points, cars with their part levels, and best places. `onCareer()` reports
+  that something in it has changed, at the end of the frame.
+- The entry fee is gone from `rc.career()` before the race loads. The prize arrives when the results page is left.
+- `onMenu("modpage")` reports a page of any mod.
 
 ### Game log
 
@@ -235,7 +251,8 @@ From LiveSplit's source and the [auto splitter reference](https://github.com/Liv
 
 ## Global guidelines
 
-- Rules and state live in plain Lua modules that do not call `rc`, so they can be tested outside the game.
+- Rules live in plain Lua modules that do not call `rc`. What needs `rc` is tested with the stand-in game in
+  `tests/fake_game.lua`.
 - Never write to player saves or game files. The mod is installed by copying one folder into `mods\`.
 - Do not commit game files. Facts such as event names and prices may be recorded as data.
 - Do not commit personal information. Office documents carry the author's name in their properties. Keep such files in
@@ -274,6 +291,13 @@ allows a second copy at the same time. Set `Discord=0`, `NetUPnP=0` and `NetBind
   many seconds after GO, and from the second time on drives the player's car into them every 6 seconds.
 - To build the patched game, apply the patch to the RcCarsRe source and run its `build_game.bat`. It needs Visual Studio 2026
   or its Build Tools, whose path is written in that file.
+- To click through a mod's page (API 1.30), use `mclick` with 30000 + 20 * n + i, all hexadecimal. n is 0 for the first open
+  page and 1 for one on top of it. i is 1 for OK, 2 for Back, and from 4 on the items and then the buttons in their order.
+  `pick <hex id> <value>` sets a choice, with values from 1. Sliders need `mclickat`. The championship screen's button is
+  `77f`, and a message box answers with `8fd` or `8fe`.
+- `pad <button>` presses a gamepad button and `pad -` releases it.
+- The Steam release has only the English files. To check the width of other languages, put their texts in place of the
+  English ones in a copy of the mod; letters that the English font lacks stay invisible.
 - After `win`, the player's `place` is wrong for one frame. This does not happen on a normal finish.
 
 ## Task 1: Probe mod
@@ -445,8 +469,8 @@ How it came out:
 - A race pays for a limited number of hits, so hits above `mostPaidHits` never help.
 - `lib/time_estimates.lua` has the workbook's times. They exist only for the Overkill: after a race with another car the
   time is unknown. They are the runner's estimates, not measurements.
-- A route of 82 steps needs about 356,000 Lua instructions. The game allows 1,000,000 for each event, so evaluate once for
-  each change of the route, not in every frame.
+- A route of 100 steps needs a large part of the instructions that the game allows for one call, so evaluate once for each
+  change of the route, not in every frame.
 
 Done when: tests cover both routes of the workbook with the same results, too little money for an event and for an
 upgrade, too few points, a missing win for War Path, a car change, and a race that is not won.
@@ -454,10 +478,32 @@ upgrade, too few points, a missing win for War Path, a car change, and a race th
 ### Task 8: Strategy interface
 
 - Edit a route, save it, and see at once which step fails.
-- During a run, show the next step, the hits still needed in the current race, and actual money and points against the
-  plan.
+- During a run, show the next step, the hits and the lead still needed in the current race, and actual money and points
+  against the plan.
 - It lives in the game. The mod creates its menu pages.
-- Scripts can count hits live (`onHit`) and know the place, so they can work out what a race pays.
+
+How it came out:
+
+- **Where:** a button on the championship screen and in the main menu opens the page "Route planner" with the steps. A second
+  page edits one step. There are five routes with up to 100 steps each, kept in the mod's settings.
+- **Start:** a route starts from a new profile or from "New championship", which keeps the wins of the current profile.
+- **Hits:** the column "Hits" has the planned hits and "Min." the fewest that the rest of the route needs.
+- **Following:** the run follows the chosen route from the same moment as the timer, on the profile of the run only, also
+  after a restart of the game. It ends when War Path is won.
+- **Done steps:** a step is done when the player has done the same thing, in any order. A race counts when the results page
+  is left, and only in the planned place or a better one. The player can also mark a step as done, or take that back.
+- **After a surprise:** the open steps are checked again from the real cash, points and cars, so a worse result shows up
+  before the money is spent. During a race the fee counts as not paid yet, because the race is still an open step.
+- **Display:** the next step and the first impossible one in a line on the championship and garage screens, and the goals
+  "Hits 5 / 8" and "Lead 2 / 3" beside the race and on the results page. It has its own option and works without the timer.
+- **Goals of a race:** the hits goal expects the planned lead. The lead goal expects no more hits than the player has so
+  far, so reaching it is always enough. Both expect the planned place.
+- **Lead:** the race time of the next car minus the player's, rounded like the game's "Gap bonus". Both clocks run until the
+  player finishes, so there is no lead before that. The game's racer list shows its own estimate, which scripts cannot read.
+- **Names:** the planner uses the garage's names of the cars: Road Rage, Tornado Buggy and Warhammer. The Overkill of the
+  game file is the Road Rage.
+- **Instructions:** changing a route of 100 steps takes about 180,000 Lua instructions.
+- Texts in Hungarian, Russian and Polish have not been checked by native speakers.
 - RcCarsRe 0.4.0 (API 1.28) has neither menu pages for mods nor a way to read cash, points, cars and places. API 1.30 adds
   both. It is proposed to the author of RcCarsRe. As with the start event, there is no workaround for a game without it.
 - Saving needs nothing new: a route of 20 to 40 steps fits in `rc.setSetting` when it is split over several values.

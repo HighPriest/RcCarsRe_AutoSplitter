@@ -5,15 +5,23 @@ local MOD_FOLDER = "mod/rccars_speedrun/"
 local MAX_SETTING_BYTES = 1000
 
 local runRecord = dofile("mod/rccars_speedrun/scripts/lib/run_record.lua")
+local Career = dofile("mod/rccars_speedrun/scripts/lib/career.lua")
+local championship = dofile("mod/rccars_speedrun/scripts/lib/championship.lua")
 local FakeHud = dofile("tests/fake_hud.lua")
+local FakeMenu = dofile("tests/fake_menu.lua")
+
+local CHAMPIONSHIP = 5
 
 local FakeGame = {}
 FakeGame.__index = FakeGame
 
-function FakeGame.launch()
+--- With `hasMenuPages` false it is a game before Lua API 1.30.
+function FakeGame.launch(hasMenuPages)
   local game = setmetatable({
     epochSeconds = 1798466687.25, settings = {}, defaults = {}, hud = FakeHud.new(),
+    hasMenuPages = hasMenuPages ~= false,
   }, FakeGame)
+  game:useProfile("Old")
   game:openProcess()
   return game
 end
@@ -22,6 +30,25 @@ function FakeGame:openProcess()
   self.processStartedAt = self.epochSeconds
   self:wait(8)
   self:loadMod()
+end
+
+function FakeGame:useProfile(name)
+  self.profileName, self.career, self.places = name, Career.new(championship), {}
+end
+
+function FakeGame:reportCareer()
+  local cars = {}
+  for number, carName in ipairs(championship.carNames) do
+    local car = self.career.cars[carName]
+    cars[number] = {
+      owned = car ~= nil, booster = car and car.booster or 0,
+      engine = car and car.engine or 0, tires = car and car.tires or 0,
+    }
+  end
+  return {
+    name = self.profileName, cash = self.career.cash, points = self.career.points, car = 1,
+    cars = cars, places = {table.unpack(self.places, 1, #championship.events)},
+  }
 end
 
 function FakeGame:loadMod()
@@ -35,7 +62,7 @@ function FakeGame:createScriptEnvironment()
   local environment = {
     math = math, string = string, table = table,
     ipairs = ipairs, pairs = pairs, tonumber = tonumber, tostring = tostring, type = type,
-    setmetatable = setmetatable,
+    setmetatable = setmetatable, next = next,
     os = {
       clock = function() return self.epochSeconds - self.processStartedAt end,
       time = function() return math.floor(self.epochSeconds) end,
@@ -55,13 +82,23 @@ function FakeGame:createScriptEnvironment()
       return default
     end,
     setSetting = function(key, value)
-      assert(#value <= MAX_SETTING_BYTES)
-      self.settings[key] = value
+      assert(#tostring(value) <= MAX_SETTING_BYTES)
+      self.settings[key] = type(value) == "string" and value:match("^%s*(.-)%s*$") or value
     end,
     race = function() return self.race or {state = "menu", mode = 0, trackIndex = 0} end,
     player = function() return self.race and self.player end,
+    car = function(index)
+      if not self.race then return nil end
+      self.nextCar.place = self.player.place + 1
+      return ({self.player, self.nextCar})[index]
+    end,
   }
   self.hud:addFunctionsTo(environment.rc)
+  if self.hasMenuPages then
+    self.menu = FakeMenu.new(self)
+    self.menu:addFunctionsTo(environment.rc)
+    environment.rc.career = function() return self:reportCareer() end
+  end
   return environment
 end
 
@@ -76,6 +113,16 @@ function FakeGame:wait(seconds)
   self:call("onFrame", seconds)
 end
 
+function FakeGame:changeCareer(method, ...)
+  local refusal = self.career[method](self.career, ...)
+  assert(not refusal, refusal)
+  self:reportCareerChange()
+end
+
+function FakeGame:reportCareerChange()
+  if self.hasMenuPages then self:call("onCareer") end
+end
+
 function FakeGame:showScreen(name)
   self.hud.screen.menu = name
   self:call("onMenu", name)
@@ -87,9 +134,11 @@ function FakeGame:restart(secondsClosed)
   self:openProcess()
 end
 
-function FakeGame:createProfile()
+function FakeGame:createProfile(name)
   self:showScreen("newplayer")
-  self:call("onProfile", "created", "Probe")
+  self:useProfile(name or "Probe")
+  self:call("onProfile", "created", self.profileName)
+  self:reportCareerChange()
   self:showScreen("players")
 end
 
@@ -100,7 +149,9 @@ end
 
 function FakeGame:acceptNewChampionship()
   self:showScreen("other")
-  self:call("onProfile", "newchampionship", "Probe")
+  self.career = Career.new(championship)
+  self:call("onProfile", "newchampionship", self.profileName)
+  self:reportCareerChange()
   self:showScreen("championship")
 end
 
@@ -110,16 +161,32 @@ function FakeGame:declineNewChampionship()
 end
 
 function FakeGame:startRace(mode, trackIndex)
+  if mode == CHAMPIONSHIP then
+    self.career.cash = self.career.cash - championship.events[trackIndex].fee
+    self:reportCareerChange()
+  end
   self:showScreen("none")
-  self.race = {state = "racing", mode = mode, trackIndex = trackIndex}
-  self.player = {raceTime = 0, finished = false, place = 6}
+  self.hits = 0
+  self.race = {state = "racing", mode = mode, trackIndex = trackIndex, cars = 2}
+  self.player = {index = 1, raceTime = 0, finished = false, place = 6}
+  self.nextCar = {index = 2, raceTime = 0, finished = false}
   self:showScreen("race")
   self:call("onRaceStart", self.race)
 end
 
 function FakeGame:drive(seconds)
   self.player.raceTime = self.player.raceTime + seconds
+  self:letNextCarDrive(seconds)
+end
+
+function FakeGame:letNextCarDrive(seconds)
+  self.nextCar.raceTime = self.nextCar.raceTime + seconds
   self:wait(seconds)
+end
+
+function FakeGame:hitOpponents(count)
+  self.hits = self.hits + count
+  for _ = 1, count do self:call("onHit", self.player.index, 1) end
 end
 
 function FakeGame:pause(seconds)
@@ -130,12 +197,30 @@ function FakeGame:pause(seconds)
   self:showScreen("race")
 end
 
+--- The next car finishes at the same moment, unless a test lets it drive on.
 function FakeGame:finishRace(place)
+  self:crossFinishLine(place)
+  self:showScreen("results")
+  self:wait(3)
+  self:leaveResults()
+end
+
+function FakeGame:crossFinishLine(place)
   self.player.finished, self.player.place = true, place
   self:call("onRaceEnd", {})
   self:wait(0)
-  self:wait(3)
+end
+
+function FakeGame:leaveResults()
+  local place = self.player.place
+  if self.race.mode == CHAMPIONSHIP then self:payRace(self.race.trackIndex, place) end
   self:leaveRace("championship")
+end
+
+function FakeGame:payRace(event, place)
+  self.places[event] = math.min(place, self.places[event] or place)
+  local secondsAhead = self.nextCar.raceTime - self.player.raceTime
+  self:changeCareer("finish", event, place, self.hits, secondsAhead)
 end
 
 function FakeGame:quitRace()

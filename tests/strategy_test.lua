@@ -189,6 +189,22 @@ test("tells how many hits the later steps need", function()
   expectEqual(evaluation.results[3].fewestHits, 0)
 end)
 
+test("counts the hits that only the points of a later event need", function()
+  local evaluation = evaluate({win(SURF, 3), win(FORT, 0)})
+
+  expectEqual(evaluation.results[1].fewestHits, 3)
+end)
+
+test("counts the hits that pay for another car after the only one is sold", function()
+  local career = Career.new(championship)
+  career.cash = 40
+
+  local evaluation = evaluate({win(SURF, 3), {action = "sellCar", car = "overkill"}}, career)
+
+  expectEqual(evaluation.failedStep, nil)
+  expectEqual(evaluation.results[1].fewestHits, 3)
+end)
+
 test("tells how many hits would repair a route that fails", function()
   local evaluation = evaluate({buy("engine"), win(SURF, 0), win(FORT, 0)})
 

@@ -16,6 +16,8 @@ end
 return {
   startingCash = 100,
   startingCar = "overkill",
+  -- By the game's car numbers.
+  carNames = {"overkill", "buggy", "hummer"},
   events = {
     {requiredPoints = 0, fee = 0, prizes = {50, 30, 15}},
     {requiredPoints = 15, fee = 50, prizes = {150, 100, 50}},

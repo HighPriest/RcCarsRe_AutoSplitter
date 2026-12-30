@@ -12,6 +12,10 @@ return {
   showTimer = {
     en = "Show timer", hu = "Időmérő mutatása", ru = "Показывать таймер", pl = "Pokaż stoper",
   },
+  showRoute = {
+    en = "Show next step", hu = "Következő lépés", ru = "Показывать шаг",
+    pl = "Pokaż następny krok",
+  },
   splitTime = {en = "Split times", hu = "Részidők", ru = "Отсечки", pl = "Międzyczasy"},
   side = {
     en = "Side of the screen", hu = "Képernyőoldal", ru = "Сторона экрана", pl = "Strona ekranu",

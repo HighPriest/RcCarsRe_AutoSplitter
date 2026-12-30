@@ -15,6 +15,11 @@ function timeText.clock(seconds)
   return string.format("%d:%02d:%05.2f", minutes // 60, minutes % 60, restSeconds)
 end
 
+--- For estimates: 46:05 or 1:02:05.
+function timeText.wholeSeconds(seconds)
+  return (timeText.clock(math.floor(seconds)):gsub("%.%d+$", ""))
+end
+
 function timeText.difference(seconds)
   local hundredths = math.floor(seconds * 100 + 0.5)
   local sign = hundredths < 0 and "-" or "+"

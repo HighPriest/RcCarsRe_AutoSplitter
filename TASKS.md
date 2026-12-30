@@ -14,7 +14,7 @@ Starts when the tasks above are done.
 
 - [x] Task 6: Economy rules: how points and money are earned, spent and required
 - [x] Task 7: Strategy calculator: check whether a route's points and money are enough at every step
-- [ ] Task 8: Strategy interface: plan events, cars and upgrades, and follow the plan during a run
+- [x] Task 8: Strategy interface: plan events, cars and upgrades, and follow the plan during a run
 
 ## Extension: results history and delta timer
 

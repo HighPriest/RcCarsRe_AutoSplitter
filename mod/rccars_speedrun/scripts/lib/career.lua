@@ -34,6 +34,22 @@ function Career.new(championship, wonEvents)
   }, Career)
 end
 
+--- The career that the game reports with rc.career().
+function Career.fromGame(championship, report)
+  local wonEvents, cars = {}, {}
+  for event, place in pairs(report.places) do wonEvents[event] = place == 1 or nil end
+  for number, name in ipairs(championship.carNames) do
+    local car = report.cars[number]
+    if car.owned then
+      cars[name] = {booster = car.booster, engine = car.engine, tires = car.tires}
+    end
+  end
+
+  local career = Career.new(championship, wonEvents)
+  career.cash, career.points, career.cars = report.cash, report.points, cars
+  return career
+end
+
 function Career:copy()
   local copy = setmetatable(shallowCopy(self), Career)
   copy.wonEvents = shallowCopy(self.wonEvents)
@@ -72,6 +88,18 @@ function Career:mostPaidHits(event)
   return self.championship.events[event].prizes[3] // PAY_PER_HIT
 end
 
+--- The fewest hits that pay at least `payout`, if hits can pay that much.
+function Career:hitsForPayout(event, place, secondsAhead, payout)
+  local payoutWithoutHits = self:payout(event, place, 0, secondsAhead)
+  return math.max(0, math.ceil((payout - payoutWithoutHits) / PAY_PER_HIT))
+end
+
+--- The shortest lead, in whole seconds, that pays at least `payout`, if a lead can pay that much.
+function Career:leadForPayout(event, place, hits, payout)
+  local payoutWithoutLead = self:payout(event, place, hits, 0)
+  return math.max(0, math.ceil((payout - payoutWithoutLead) / PAY_PER_SECOND_AHEAD))
+end
+
 function Career:finish(event, place, hits, secondsAhead)
   local payout = self:payout(event, place, hits, secondsAhead)
   self.cash = self.cash + payout
@@ -105,17 +133,16 @@ function Career:ownsOtherCar(name)
   return false
 end
 
-function Career:canAffordAnyCar(cash)
-  for _, terms in pairs(self.championship.cars) do
-    if cash >= terms.price then return true end
-  end
-  return false
+function Career:cheapestCarPrice()
+  local price = math.huge
+  for _, terms in pairs(self.championship.cars) do price = math.min(price, terms.price) end
+  return price
 end
 
 function Career:sellCar(name)
   if not self.cars[name] then return "car" end
   local cashAfterSale = self.cash + self:carResaleValue(name)
-  if not self:ownsOtherCar(name) and not self:canAffordAnyCar(cashAfterSale) then return "cash" end
+  if not self:ownsOtherCar(name) and cashAfterSale < self:cheapestCarPrice() then return "cash" end
   self.cash = cashAfterSale
   self.cars[name] = nil
 end
