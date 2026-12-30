@@ -1,9 +1,11 @@
 {
   "name": "rccars-speedrun",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --env-file-if-exists=.env --test \"tests/**/*.test.mjs\""
+    "test": "node --env-file-if-exists=.env --test \"tests/**/*.test.mjs\"",
+    "package": "node tools/build-package.mjs"
   },
   "devDependencies": {
     "wasmoon": "^1.16.0"

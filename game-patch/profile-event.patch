@@ -1,0 +1,145 @@
+Tell mods and the log when a championship starts
+
+A speedrun timer has to know the moment a profile is made and the moment "New championship" is confirmed. In
+RcCarsRe 0.4.0 a script cannot tell a confirmed screen from a cancelled one, and the log has a line for a new
+player but none for a new championship.
+
+- onProfile(event, name): "created" when the player screen has made a profile, "newchampionship" when the profile
+  has started again. Cancelling the name or declining the question gives no event.
+- "players: new championship <name> (<file>)" in game_dbg.log, next to the existing "players: new player" line.
+
+The Lua API version goes from 1.28 to 1.29. The English scripting page is updated, the other languages are not.
+Made for the 0.4.0 source (commit dcaa21f). Apply it with: git apply --ignore-whitespace profile-event.patch
+
+diff --git a/docs/modding/LUA_SCRIPTING.en.md b/docs/modding/LUA_SCRIPTING.en.md
+index 5cd743c..e1cf4e6 100644
+--- a/docs/modding/LUA_SCRIPTING.en.md
++++ b/docs/modding/LUA_SCRIPTING.en.md
+@@ -10,7 +10,7 @@ Scripts cannot change the race, the cars or the game's files, with one exception
+ (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
+ 
+ The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
+-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.28** (`RcCarsRe.exe`). The 0.4.0 exe is
++[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.29** (`RcCarsRe.exe`). The 0.4.0 exe is
+ Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
+ 
+ ## 1. Overview
+@@ -86,6 +86,7 @@ Define these as global functions. All are optional.
+ | `onResume()` | (1.1) the race goes on after a pause |
+ | `onChat(name, text)` | (1.1) a network chat line arrived (your own lines too); `name` = the sender, `""` for server and game lines. Read only |
+ | `onCountdown(n)` | (1.1) the race's countdown, at the same moment as its numbers and beeps: `n` = 3, 2, 1, and 0 at GO |
++| `onProfile(event, name)` | (1.29) `event` = `"created"` (the player screen made a new profile) or `"newchampionship"` ("New championship" was confirmed and the profile starts again); `name` = the profile's name. After the change took effect; a cancelled name or a declined question gives no event |
+ 
+ `car` is the car's number, 1 .. `rc.race().cars`. `results` is a list in place order; each entry has `car`,
+ `place`, `finished`, `time`, `bestLap` (missing when none), `lap`, `name`.
+@@ -96,7 +97,7 @@ Define these as global functions. All are optional.
+ 
+ | Function | Returns |
+ |---|---|
+-| `rc.version` | the API version string (`"1.28"`) |
++| `rc.version` | the API version string (`"1.29"`) |
+ | `rc.modName` | the mod's name |
+ | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = the HUD's race timer in seconds (-1 before GO). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (player 1 finished), `results` |
+ | `rc.checkpoint(n)` | (1.18) the track's checkpoint `n` (1 = `cp_1`, the start/finish line; the same number as `onCheckpoint`'s `index`) as `{index, name, x, y, z, distance}`: `name` = its mark's name (`"cp_2"`), `x, y, z` = its place in the same world coordinates as `rc.car`'s, `distance` = metres along the track from `cp_1`. `nil` outside a race or for a number the track has no checkpoint for; their count is `rc.race().checkpoints`. A game mode with `checkpoints = false` still has them, only unused |
+diff --git a/include/luamod.h b/include/luamod.h
+index bbab84b..0a9929e 100644
+--- a/include/luamod.h
++++ b/include/luamod.h
+@@ -46,6 +46,9 @@ void luaEvChat(const char *text, int split);
+ int luaModeStartHeld(void);                         /* (API 1.13) rc.mode.holdStart: glex.c waits before Show3 */
+ void luaEvCountdown(int n);                         /* glex.c Show3 / Show2 / Show1 / StartRace: 3, 2, 1, 0 */        /* chat.c chatStoreNet (a network chat line, read only) */
+ 
++/* API 1.29: menuplayer.c "created", menuchamp.c "newchampionship"; name in the game's code page (onProfile) */
++void luaEvProfile(const char *event, const char *name);
++
+ /* API 1.4 (the game modes, src\modern\luamode.c): the current language (0 en, 1 hu, 2 ru, 3 pl; another one: 0)
+  * and a UTF-8 text into the game font's code page of that language */
+ int luaLangIndex(void);
+diff --git a/src/game/menuchamp.c b/src/game/menuchamp.c
+index 803275a..bc12f2b 100644
+--- a/src/game/menuchamp.c
++++ b/src/game/menuchamp.c
+@@ -33,6 +33,7 @@
+ #include "settings.h"
+ #include "gmload.h"
+ #include "music.h"
++#include "luamod.h"
+ 
+ #define CH_FIRST 0x76f                  /* the page tabs 0x76f .. 0x771 */
+ #define CH_LAST 0x771
+@@ -442,6 +443,8 @@ static void newChampionship(GMPGROUP *g)
+     showTrack(g);
+     if (!plrSave(p))
+         gmrMessageBox(g, 0x2a84, 10000, 0, 0);
++    logLevel(2, "players: new championship %s (%s)\n", p->name, p->path);
++    luaEvProfile("newchampionship", p->name);
+     refresh(g);
+ }
+ 
+diff --git a/src/game/menuplayer.c b/src/game/menuplayer.c
+index 8a59eee..61925c5 100644
+--- a/src/game/menuplayer.c
++++ b/src/game/menuplayer.c
+@@ -25,6 +25,7 @@
+ #include "players.h"
+ #include "faces.h"
+ #include "saves.h"
++#include "luamod.h"
+ 
+ static PLAYER *s_edit;              /* 0x14a5c30 the player whose face the enum changes */
+ static unsigned s_sort;             /* 0x14a5c34 the sort: 1 name, 2 score, 4 money, 8 time; 0x10 reversed */
+@@ -330,6 +331,7 @@ int menuPlayerProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
+             gmrEnumSelect(gmpGroupFind(g, GMR_ENM, 0x5dc), 0, 0);
+             applyFace(g);
+             logLevel(2, "players: new player %s (%s)\n", p->name, p->path);
++            luaEvProfile("created", p->name);
+             return 1;
+         }
+         gmrMessageBox(g, 0x2a84, 10000, 0, 0);
+diff --git a/src/modern/luamod.c b/src/modern/luamod.c
+index 4fe86d9..56ae0cc 100644
+--- a/src/modern/luamod.c
++++ b/src/modern/luamod.c
+@@ -90,7 +90,7 @@
+ #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
+ #ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
+                                      * onMenu3dFrame, onReload, HotReload; the Vulkan build stays 1.25) */
+-#define LUA_API_VERSION "1.28"
++#define LUA_API_VERSION "1.29"
+ #else
+ #define LUA_API_VERSION "1.25"
+ #endif
+@@ -104,7 +104,7 @@
+                                  * 1.27, 2026-12-13, native renderer only: rc.menu3d, rc.menu3dCamera / Model / Light / Info,
+                                  * onMenu3dFrame, onReload and the hot reload;
+                                  * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
+-                                 * wind / drips / dust, snow.carFill / trackFill) */
++                                 * wind / drips / dust, snow.carFill / trackFill; 1.29, 2026-12-30: onProfile) */
+ #define STATS_MAX 1000              /* rc.stats keys per mod */
+ #define CARS_MAX 64                 /* the racers the per-car event state follows */
+ #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
+@@ -5397,6 +5397,24 @@ void luaEvChat(const char *text, int split)
+     }
+ }
+ 
++/* onProfile(event, name): "created" (menuplayer.c, the player screen made a profile) or "newchampionship"
++ * (menuchamp.c, the profile started again); after the change, not when the player cancels or declines */
++void luaEvProfile(const char *event, const char *name)
++{
++    LUAMOD *m;
++    char u8name[0x100];
++    if (!s_n)
++        return;
++    fromGame(name, u8name, sizeof(u8name));
++    EACH_MOD(m) {
++        if (!getEvent(m, "onProfile"))
++            continue;
++        lua_pushstring(m->L, event);
++        lua_pushstring(m->L, u8name);
++        pcallBudget(m, 2, 0, "onProfile");
++    }
++}
++
+ /* onOvertake(car, other, newPlace): once a frame while racing, from the places (racelogic.c 0x4ea290): a car that
+  * moved up into the place another car held, which that car lost */
+ static void overtakes(void)

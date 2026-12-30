@@ -15,8 +15,8 @@ game -> Lua mod -> timer inside the game
 game -> game_dbg.log -> LiveSplit .asl script -> LiveSplit
 ```
 
-- **The mod** uses only what the game's Lua API gives it. RcCarsRe publishes no source code, but it runs sandboxed Lua
-  mods that can follow races and menus, draw on the HUD and store their own settings.
+- **The mod** uses only what the game's Lua API gives it: sandboxed scripts can follow races and menus, draw on the HUD and
+  store their own settings.
 - **The LiveSplit script** uses only the log that the game writes without any mod. ASL scripts are C# and can read files, so
   no bridge program is needed.
 - **They share no code or files.** The rules exist twice, in Lua and in C#. That is the price of independence, so keep the
@@ -24,17 +24,18 @@ game -> game_dbg.log -> LiveSplit .asl script -> LiveSplit
 
 ### Detecting the start
 
-RcCarsRe 0.3.5 does not show both kinds of start: scripts cannot tell a confirmed screen from a cancelled one, and an
-accepted "New Championship" logs only a `saved` line, like many other saves. Two additions were requested from its author,
-and the design assumes that they arrive:
+RcCarsRe 0.4.0, like 0.3.5, does not show both kinds of start: scripts cannot tell a confirmed screen from a cancelled one,
+and an accepted "New Championship" logs only a `saved` line, like many other saves. The design needs two additions to the
+game. Its source code is public since 0.4.0, so `game-patch/profile-event.patch` contains them. They are proposed to its author
+in [pull request 6](https://github.com/FrankHUN88453/RcCarsRe/pull/6):
 
 | | New profile | "New Championship" accepted |
 |---|---|---|
-| Lua mod | `onProfile("created", name)` (requested) | `onProfile("newchampionship", name)` (requested) |
-| Game log | `players: new player <name> (<file>)` (exists) | `players: new championship <name> (<file>)` (requested) |
+| Lua mod | `onProfile("created", name)` (patch) | `onProfile("newchampionship", name)` (patch) |
+| Game log | `players: new player <name> (<file>)` (exists) | `players: new championship <name> (<file>)` (patch) |
 
-The names and wording are our proposal and may come out differently, so each part keeps them in one place. Until a release
-has them, test with simulated events and log lines.
+The names and wording are our proposal and may come out differently, so each part keeps them in one place. Until an official
+release has them, test with a game built from the patched source.
 
 Rejected alternatives:
 
@@ -51,6 +52,8 @@ livesplit/RcCarsRe.asl
 tests/                                   Node test runner, Lua 5.4 through wasmoon
 tests/livesplit/                         runs the script in LiveSplit's own script engine
 tools/                                   package script
+game-patch/                              the additions that RcCarsRe needs, against its 0.4.0 source
+.github/workflows/release.yml            publishes a release when a version tag is pushed
 ```
 
 ## Timing rules
@@ -111,12 +114,16 @@ From the game's `Scripts\championship.ini`, in its order. The names are the ones
 ### Lua API
 
 From the [scripting reference](https://github.com/FrankHUN88453/RcCarsRe/blob/main/docs/modding/LUA_SCRIPTING.en.md),
-API 1.22:
+API 1.28 (RcCarsRe 0.4.0). The parts that the mod uses are the same as in API 1.22 (0.3.5):
 
 - `onMenu(name)` reports screens, including `newplayer`, `championship`, `champwin`, `race` and `results`.
 - `onRaceStart(info)` runs at GO. `onRaceEnd(results)` runs when the finish script starts, so it is not the finish
   line. Use `rc.player(1).finished` or the last `onLap` for that.
-- `rc.setting` / `rc.setSetting` use `Saves\Mods\<mod>.ini`. Values hold at most 1000 bytes.
+- `rc.setting` / `rc.setSetting` use `Saves\Mods\<mod>.ini`. Values hold at most 1000 bytes. "Default values" on the
+  settings page keeps the values that are not options.
+- HUD positions are in units of 800 x 600 stretched over the picture, but text keeps its shape. A line of text is about 3.4
+  times as high as a digit is wide. `rc.textWidth` includes UiScale and HudScale; no function gives the height.
+- The race clock on the HUD and the results page cuts off after the hundredths; the log rounds.
 - `rc.stats` is written only when a race ends or is left, on a mod reload and at exit: not suitable for a run in progress.
 - `os.clock`, `os.time` and `os.date` are available. `io`, `require` and `debug` are not.
 - After 5 errors the game switches the mod's scripts off.
@@ -127,13 +134,13 @@ API 1.22:
 ### Game log
 
 `game_dbg.log`, next to the exe. Another program can read it while the game runs, and sees new lines within about 10 ms.
-Its wording is not a documented interface and may change with a game update. The game writes these lines without any mod;
-`Lua: onMenu(...)` lines appear only when a mod is loaded, so do not use them.
+Its wording is not a documented interface and may change with a game update; 0.4.0 kept every line below. The game writes
+these lines without any mod; `Lua: onMenu(...)` lines appear only when a mod is loaded, so do not use them.
 
 | Line | Meaning |
 |---|---|
 | `players: new player <name> (<file>)` | A profile was created |
-| `players: new championship <name> (<file>)` | Requested, not in 0.3.5: "New Championship" was accepted |
+| `players: new championship <name> (<file>)` | Only with the patch, not in 0.4.0: "New Championship" was accepted |
 | `players: <file> saved` | See below |
 | `Championship: race on track 9 (Beach_4), fee 1000, entry ChampionshipEntry` | A championship race loads. Tracks count from 0 |
 | `RACE: 6 racer(s), mode 5, track 9, difficulty 0` | Any race loads. The modes are those of `rc.race().mode` |
@@ -188,13 +195,16 @@ From LiveSplit's source and the [auto splitter reference](https://github.com/Liv
 - Rules and state live in plain Lua modules that do not call `rc`, so they can be tested outside the game.
 - Never write to player saves or game files. The mod is installed by copying one folder into `mods\`.
 - Do not commit game files. Facts such as event names and prices may be recorded as data.
+- Do not commit personal information. Office documents carry the author's name in their properties. Keep such files in
+  `.claude/`, which git ignores.
 - Write scripts in UTF-8.
 
 ## Verification & Definition of Done
 
 Before any task is marked complete:
 
-- From Task 2 on: `npm test` passes. Set `LIVESPLIT_PATH` in `.env`, or the tests of the LiveSplit script are skipped.
+- From Task 2 on: `npm test` passes. Set `LIVESPLIT_PATH` in `.env`, or the tests of the LiveSplit script are skipped. No
+  copy of the game may run meanwhile, because the script would find it instead of the stand-in.
 - After a game session with the mod, `game_dbg.log` has no `Lua [rccars_speedrun]` error or warning lines.
 - The task's own "Done when" list is met. Steps that need someone to play the game are confirmed by that person, not
   assumed.
@@ -205,11 +215,18 @@ Copy the exe, an `RcCarsRe.ini` and a `mods` folder into an empty folder and sta
 `-dev -mute -novid -gamedir "<the game's folder>"`. Saves, settings and the log then stay in that folder. `-instance 2`
 allows a second copy at the same time. Set `Discord=0`, `NetUPnP=0` and `NetBind=loopback` in the ini.
 
-- The environment variable `RCCARSRE_DEVCMDS` runs console commands one after another, separated by `;`, about 64 at most.
+- The environment variable `RCCARSRE_DEVCMDS` runs console commands one after another, separated by `;`, at most 64 commands
+  and 2047 characters.
+- For longer tests, type into the game's developer console from a script (`AttachConsole`, `WriteConsoleInput`) and wait for
+  log lines instead of fixed times. `mclick <hex id>` clicks a button by its id; the ids are in the game's source.
 - Useful commands: `wait <s>`, `mclickat <x> <y>` (0 to 1), `screenshot`, `win`, `cash <n>`, `cp <n>` (move the car to a
   checkpoint), `timescale <x>`, `pause`, `lua <code>`, `quit`.
+- With `Display=window` the picture is always 640 x 480. For another size, set `Display=borderless`, `Width` and `Height`,
+  also in the `RcCarsRe.inst<n>.ini` that `-instance <n>` creates.
 - `-dev` starts each time with a fresh copy of the profiles from `Saves\Players` in `Saves\Dev`. Mod settings stay in
   `Saves\Mods`.
+- To build the patched game, apply the patch to the RcCarsRe source and run its `build_game.bat`. It needs Visual Studio 2026
+  or its Build Tools, whose path is written in that file.
 - After `win`, the player's `place` is wrong for one frame. This does not happen on a normal finish.
 
 ## Task 1: Probe mod
@@ -273,8 +290,8 @@ Done when tests cover:
 - **Start** on the two log lines under "Detecting the start". If a run is active, reset it and start again.
 - **Split** at the finish line, once per event, for the track of the last championship race that was loaded.
 - **Finish** with the last split when War Path ends with order 1.
-- A run that the runner starts by hand is followed in the same way. This is how "New Championship" runs work until the
-  requested log line exists.
+- A run that the runner starts by hand is followed in the same way. This is how "New Championship" runs work in a game
+  without the new log line.
 - **Real time** is LiveSplit's own timer.
 - **In-game time** is LiveSplit's Game Time: `isLoading` always returns true, and `gameTime` returns the new sum after each
   completed race.
@@ -291,8 +308,19 @@ event switched off, and shows an in-game time equal to the growth of the career 
 
 - Real time, in-game time, the current event, and the finished events with their split times, compared with the
   personal best.
-- Store the personal best with `rc.stats`, separately for each of the two times.
-- Settings page: timer on or off (default off), which time the splits show, position, size.
+- **Position:** on the left, because the menus have their buttons on the right. The screens differ in free space:
+  - In a race, in the pause menu and on the last screen of the championship: both times and the events, below the racer
+    list. The text shrinks where the game's own texts leave less room, and the oldest events drop out when they do not fit.
+    On the left it covers the game's race messages, which use x 20 to 420 and y 260 to 430. Scripts cannot move them.
+  - Everywhere else: only the two times, in one line right of the page title.
+  - In split screen: nothing.
+- **Personal best:** the splits of the best finished run, separately for each of the two times. An event is compared with
+  the same event of that run, also when the order differs.
+- A finished run becomes the personal best only when the next run starts, as in LiveSplit. Until then it stays compared with
+  the run that it beat.
+- Store the personal best with `rc.setSetting`. `rc.stats` would be written only after the next race, so a crash before that
+  would lose it, because the finished run is already replaced.
+- Settings page: timer on or off (default off), which time the splits show, side of the screen (default left), size.
 - Texts in English, Hungarian, Russian and Polish, the four languages the game's mods support.
 
 Done when, in a game release that has `onProfile`: the display is readable on every screen where the game draws it,
@@ -300,14 +328,16 @@ stays clear of the game's own HUD, works without LiveSplit, and matches LiveSpli
 
 ## Task 5: Full run and release
 
-- Play one full championship from a new profile to War Path with both parts running, and compare them with each other and
-  with a video or a manual timer. Compare in-game time with the race time on the game's career screen, and explain any
-  difference.
-- Check both parts in a release with the requested additions: accept and decline "New Championship", and create and cancel
-  a profile.
+- Run one full championship from a new profile to War Path in the sandbox, driven by a script, with both parts running.
+  Compare them with each other, and in-game time with the game's own play time. A run played by hand is Task 11.
+- Check both parts in a game with the two additions: accept and decline "New Championship", and create and cancel a profile.
 - Install guide in `README.md` for both parts, each usable on its own, including how to add the script
   in LiveSplit's layout editor.
-- A script that builds a zip with the mod folder and the `.asl` file.
+- A script that builds a zip with the mod folder, the `.asl` file and the README: `npm run package`.
+- Do not give the mod a version in a `mod.ini`. In network races the game refuses players whose mod versions differ.
+- A GitHub action that tests the project, builds the zip and publishes it as a release when a tag starting with `v` is
+  pushed. It fails when the tag differs from the version in `package.json`. It downloads a fixed LiveSplit release, so that
+  the script's tests are not skipped.
 
 Done when: someone can install from the zip using only the README, and the full run splits without manual help.
 
@@ -318,8 +348,8 @@ sell and what to upgrade in between. The planner says whether points and money a
 
 ### Existing planner
 
-`resources/RCCarsPlanner_f77ac16f.xlsx` is the runner's earlier planner, with two complete routes for the Overkill. Its
-rules are the starting point for Tasks 6 and 7:
+`RCCarsPlanner_f77ac16f.xlsx` is the runner's earlier planner, with two complete routes for the Overkill. It is not in the
+repository; the runner keeps it in `.claude/`. Its rules are the starting point for Tasks 6 and 7:
 
 - **Points** ("score") only grow: win prize + hit bonus. An event unlocks when points reach its `AccessCash`.
 - **Money** changes by prize + hit bonus - entry fee, and falls with every purchase.
@@ -428,6 +458,15 @@ allow adding it later.
 
 Done when: tests cover gaining, losing, falling behind between two checkpoints, a new best, and a race without a best
 result; and in the real game the delta at the finish line equals the difference between the two race times.
+
+## Task 11: Full run played by hand
+
+Deferred by the runner on 2026-12-30.
+
+- Play one full championship from a new profile to War Path with both parts running, and compare them with a video or a
+  manual timer. Compare in-game time with the race time on the game's career screen.
+
+Done when: the full run splits without manual help, and every difference is explained.
 
 ## Out of scope for now
 

@@ -1,0 +1,60 @@
+# Tests the project and publishes the release zip when a version tag, such as v0.1.0, is pushed.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # The LiveSplit script and the package script are tested with Windows programs.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Compare the tag with the version in package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json has $version."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Download LiveSplit for the tests of its script
+        env:
+          VERSION: 1.8.37
+          SHA256: 14bc8ef8ded9ef4033fb2f0cb6a152386d393127da18a4de14f096c5347aa991
+          FOLDER: ${{ runner.temp }}/livesplit
+        run: |
+          curl -fsSL -o livesplit.zip \
+            "https://github.com/LiveSplit/LiveSplit/releases/download/$VERSION/LiveSplit_$VERSION.zip"
+          echo "$SHA256  livesplit.zip" | sha256sum --check
+          mkdir "$FOLDER"
+          "$SYSTEMROOT/System32/tar.exe" -xf livesplit.zip -C "$FOLDER"
+
+      - run: npm test
+        env:
+          LIVESPLIT_PATH: ${{ runner.temp }}/livesplit
+
+      - run: npm run package
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
