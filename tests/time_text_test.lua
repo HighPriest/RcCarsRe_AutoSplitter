@@ -1,0 +1,23 @@
+local timeText = dofile("mod/rccars_speedrun/scripts/lib/time_text.lua")
+local expectEqual = dofile("tests/expect_equal.lua")
+
+test("writes minutes, and hours only when there are any", function()
+  expectEqual(timeText.clock(0), "0:00.00")
+  expectEqual(timeText.clock(65.3), "1:05.30")
+  expectEqual(timeText.clock(3599.99), "59:59.99")
+  expectEqual(timeText.clock(3600), "1:00:00.00")
+  expectEqual(timeText.clock(3845.3), "1:04:05.30")
+end)
+
+test("cuts off after the hundredths, as the game's race clock does", function()
+  expectEqual(timeText.clock(7.659), "0:07.65")
+  expectEqual(timeText.clock(59.999), "0:59.99")
+  expectEqual(timeText.clock(4.35), "0:04.35")
+end)
+
+test("writes the sign of a difference, and minutes only when there are any", function()
+  expectEqual(timeText.difference(1.25), "+1.25")
+  expectEqual(timeText.difference(-0.4), "-0.40")
+  expectEqual(timeText.difference(-75.5), "-1:15.50")
+  expectEqual(timeText.difference(59.996), "+1:00.00")
+end)

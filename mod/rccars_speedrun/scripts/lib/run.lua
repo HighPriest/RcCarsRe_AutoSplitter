@@ -38,6 +38,11 @@ function Run:isRacing()
   return self.currentRace ~= nil
 end
 
+--- nil outside the championship's races.
+function Run:currentEvent()
+  return self.currentRace and self.currentRace.event
+end
+
 function Run:startRace(event)
   if self:phase() ~= "running" then return end
   self.currentRace = {event = event, time = 0}
