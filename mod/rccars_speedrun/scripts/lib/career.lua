@@ -13,6 +13,12 @@ local function newCar()
   return {booster = 0, engine = 0, tires = 0}
 end
 
+local function shallowCopy(source)
+  local copy = {}
+  for key, value in pairs(source) do copy[key] = value end
+  return copy
+end
+
 local function resaleValue(price)
   return math.floor(price * RESALE_SHARE)
 end
@@ -26,6 +32,14 @@ function Career.new(championship, wonEvents)
     cars = {[championship.startingCar] = newCar()},
     wonEvents = wonEvents or {},
   }, Career)
+end
+
+function Career:copy()
+  local copy = setmetatable(shallowCopy(self), Career)
+  copy.wonEvents = shallowCopy(self.wonEvents)
+  copy.cars = {}
+  for name, car in pairs(self.cars) do copy.cars[name] = shallowCopy(car) end
+  return copy
 end
 
 function Career:hasWonAllExcept(exception)
@@ -51,6 +65,11 @@ function Career:payout(event, place, hits, secondsAhead)
   if not prizes[place] then return 0 end
   local bonus = PAY_PER_HIT * hits + PAY_PER_SECOND_AHEAD * math.floor(secondsAhead + 0.5)
   return prizes[place] + math.min(bonus, prizes[3])
+end
+
+--- More hits than this never pay.
+function Career:mostPaidHits(event)
+  return self.championship.events[event].prizes[3] // PAY_PER_HIT
 end
 
 function Career:finish(event, place, hits, secondsAhead)

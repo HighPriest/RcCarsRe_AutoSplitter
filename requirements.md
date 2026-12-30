@@ -436,6 +436,18 @@ Done when: the rules reproduce the cash and points of at least one real career, 
 - For each event, also give the hits needed to afford the next steps.
 - Ask whether the profile has earlier wins, because they decide whether War Path needs all nine events in this route.
 
+How it came out:
+
+- `lib/strategy.lua` has `strategy.evaluate(career, steps, estimates)`. The career it starts from holds the cash, points,
+  cars and earlier wins, so a route can also start in the middle of a championship. It stays unchanged.
+- `fewestHits` of a race is the fewest hits with which the route gets as far as it can when the other races go as planned.
+  It covers all later steps, for points as well as money.
+- A race pays for a limited number of hits, so hits above `mostPaidHits` never help.
+- `lib/time_estimates.lua` has the workbook's times. They exist only for the Overkill: after a race with another car the
+  time is unknown. They are the runner's estimates, not measurements.
+- A route of 82 steps needs about 356,000 Lua instructions. The game allows 1,000,000 for each event, so evaluate once for
+  each change of the route, not in every frame.
+
 Done when: tests cover both routes of the workbook with the same results, too little money for an event and for an
 upgrade, too few points, a missing win for War Path, a car change, and a race that is not won.
 
@@ -444,12 +456,11 @@ upgrade, too few points, a missing win for War Path, a car change, and a race th
 - Edit a route, save it, and see at once which step fails.
 - During a run, show the next step, the hits still needed in the current race, and actual money and points against the
   plan.
-- Decide first where it lives:
-  - Inside the game: scripts can count hits live (`onHit`) and know the place, so they can work out what a race pays.
-    They cannot see purchases or the real balance, and have only simple drawing and key input. The balance can be
-    worked out with `lib/career.lua` as long as the purchases follow the plan.
-  - A separate window or web page: easier to edit a route in, and can read the real cash and points from the game log
-    after each race. The log also has every hit and every purchase, so it can count hits live.
+- It lives in the game. The mod creates its menu pages.
+- Scripts can count hits live (`onHit`) and know the place, so they can work out what a race pays.
+- RcCarsRe 0.4.0 (API 1.28) has neither menu pages for mods nor a way to read cash, points, cars and places. API 1.30 adds
+  both. It is proposed to the author of RcCarsRe. As with the start event, there is no workaround for a game without it.
+- Saving needs nothing new: a route of 20 to 40 steps fits in `rc.setSetting` when it is split over several values.
 
 Done when: a planned route can be followed through a real run, and a worse result than planned is shown before the
 runner spends money on it.
