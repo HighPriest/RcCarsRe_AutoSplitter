@@ -69,7 +69,8 @@ To see the in-game time, right-click LiveSplit and choose **Compare Against**, t
 
 The planner tells you whether your points and money are enough for every step of a route, and follows the route during a run.
 
-Open it with the button **Route planner** on the championship screen or in the main menu.
+Open it with the button **Route planner** on the championship screen. All mods share one place for a button there. If the
+button is missing, another mod uses that place: turn that mod off under **Mods** and press **Apply**.
 
 1. Choose one of the five routes, and under **Start** whether the run begins with a new profile or with "New championship".
    This matters for War Path, because "New championship" keeps your earlier wins.

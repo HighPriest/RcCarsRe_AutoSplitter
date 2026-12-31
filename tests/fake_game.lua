@@ -18,8 +18,8 @@ FakeGame.__index = FakeGame
 --- With `hasMenuPages` false it is a game before Lua API 1.30.
 function FakeGame.launch(hasMenuPages)
   local game = setmetatable({
-    epochSeconds = 1798466687.25, settings = {}, defaults = {}, hud = FakeHud.new(),
-    hasMenuPages = hasMenuPages ~= false,
+    epochSeconds = 1798466687.25, settings = {}, defaults = {}, warnings = {},
+    hud = FakeHud.new(), hasMenuPages = hasMenuPages ~= false,
   }, FakeGame)
   game:useProfile("Old")
   game:openProcess()
@@ -85,6 +85,7 @@ function FakeGame:createScriptEnvironment()
       assert(#tostring(value) <= MAX_SETTING_BYTES)
       self.settings[key] = type(value) == "string" and value:match("^%s*(.-)%s*$") or value
     end,
+    warn = function(message) table.insert(self.warnings, message) end,
     race = function() return self.race or {state = "menu", mode = 0, trackIndex = 0} end,
     player = function() return self.race and self.player end,
     car = function(index)

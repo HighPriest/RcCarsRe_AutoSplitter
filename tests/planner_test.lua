@@ -9,8 +9,8 @@ local NEW_CHAMPIONSHIP = 2
 local GRAY, YELLOW, RED, WHITE = 0x909090, 0xFFD040, 0xFF6060, 0xFFFFFF
 local INSTRUCTION_LIMIT = 1000000
 
-local function openPlanner(game, screen)
-  game.menu:chooseEntry(screen or "championship")
+local function openPlanner(game)
+  game.menu:chooseEntry("championship")
   return game.menu
 end
 
@@ -61,11 +61,30 @@ local function shownLines(game)
   return game.hud:lines()
 end
 
+test("has a button on the championship screen only", function()
+  local game = FakeGame.launch()
+
+  assert(game.menu.entries.championship)
+  assert(not game.menu.entries.main)
+  expectEqual(game.warnings, {})
+end)
+
+test("warns when another mod has the button on the championship screen", function()
+  local game = FakeGame.launch()
+  game.isChampionshipButtonTaken = true
+
+  game:restart(5)
+
+  expectEqual(game.warnings, {
+    "The route planner cannot be opened: another mod has the button on the championship screen",
+  })
+end)
+
 test("plans a route and shows the balance after every step", function()
   local game = FakeGame.launch()
   planShortRoute(game)
 
-  local menu = openPlanner(game, "main")
+  local menu = openPlanner(game)
 
   expectEqual(menu:rows("steps"), {
     "1. Buy: Engine 1|||35|0|0:00",

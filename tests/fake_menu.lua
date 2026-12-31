@@ -91,7 +91,9 @@ end
 
 function FakeMenu:registerMenu(entry)
   for _, language in ipairs(LANGUAGES) do assert(#entry.name[language] <= MAX_MENU_NAME_BYTES) end
-  self.entries[entry.screen or "main"] = entry
+  local screen = entry.screen or "main"
+  if screen == "championship" and self.game.isChampionshipButtonTaken then return false end
+  self.entries[screen] = entry
   return true
 end
 

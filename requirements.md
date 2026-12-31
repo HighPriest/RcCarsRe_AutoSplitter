@@ -180,6 +180,7 @@ API 1.30 (pull request 8) adds what the planner uses:
   at most 8 items and 8 buttons, one of the items a list with at most 100 rows and 6 columns. Texts have limits too: 63
   characters for a label or a cell, 127 for a button, 255 for a text. Exceeding a limit is a Lua error.
 - `rc.registerMenu` with `screen = "championship"` puts a button on the championship screen. All mods share this one place.
+  The first mod gets it, and for the others the call returns `false`.
 - `rc.career()` gives the profile's name, cash, points, cars with their part levels, and best places. `onCareer()` reports
   that something in it has changed, at the end of the frame.
 - The entry fee is gone from `rc.career()` before the race loads. The prize arrives when the results page is left.
@@ -484,8 +485,10 @@ upgrade, too few points, a missing win for War Path, a car change, and a race th
 
 How it came out:
 
-- **Where:** a button on the championship screen and in the main menu opens the page "Route planner" with the steps. A second
-  page edits one step. There are five routes with up to 100 steps each, kept in the mod's settings.
+- **Where:** a button on the championship screen opens the page "Route planner" with the steps. A second page edits one step.
+  There are five routes with up to 100 steps each, kept in the mod's settings. The main menu has no button for it, because
+  all mods share two places there. If another mod has the place on the championship screen, the planner cannot be opened
+  and the mod writes a warning to the game log.
 - **Start:** a route starts from a new profile or from "New championship", which keeps the wins of the current profile.
 - **Hits:** the column "Hits" has the planned hits and "Min." the fewest that the rest of the route needs.
 - **Following:** the run follows the chosen route from the same moment as the timer, on the profile of the run only, also

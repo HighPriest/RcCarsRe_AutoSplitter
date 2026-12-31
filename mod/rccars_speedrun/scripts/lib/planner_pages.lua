@@ -45,7 +45,7 @@ local function indexOf(value, list)
   end
 end
 
---- Creates the pages and their buttons in the game's menus.
+--- Creates the pages and the button on the championship screen that opens them.
 function plannerPages.register(planner)
   local selectedStep = 1
 
@@ -243,10 +243,12 @@ function plannerPages.register(planner)
     refresh()
     rc.openPage(ROUTE_PAGE)
   end
-  for _, screen in ipairs({"main", "championship"}) do
-    rc.registerMenu({
-      id = "routePlanner", name = plannerTexts.planner, screen = screen, onSelect = open,
-    })
+  local hasButton = rc.registerMenu({
+    id = "routePlanner", name = plannerTexts.planner, screen = "championship", onSelect = open,
+  })
+  if not hasButton then
+    rc.warn("The route planner cannot be opened: "
+      .. "another mod has the button on the championship screen")
   end
 end
 
